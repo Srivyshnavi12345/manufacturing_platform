@@ -1,6 +1,8 @@
 import express from 'express';
 
-const router = express.Router();
+import type { Router } from 'express';
+
+const router: Router = express.Router();
 
 // GET /api/inventory/locations - Get all warehouse locations
 router.get('/', async (req, res) => {

@@ -173,14 +173,35 @@ export class StockService {
       }
     });
 
-    return products.map(product => ({
+    interface ProductAlertSource {
+      id: string;
+      name: string;
+      onHand?: number;
+      minStockLevel?: number;
+    }
+
+    type AlertType = 'low_stock' | 'out_of_stock';
+    type Severity = 'medium' | 'high';
+
+    interface MappedStockAlert {
+      id: string;
+      productId: string;
+      productName: string;
+      currentStock: number;
+      minimumStock: number;
+      alertType: AlertType;
+      severity: Severity;
+      createdAt: Date;
+    }
+
+    return (products as ProductAlertSource[]).map((product: ProductAlertSource): MappedStockAlert => ({
       id: product.id,
       productId: product.id,
       productName: product.name,
       currentStock: product.onHand || 0,
       minimumStock: product.minStockLevel || 0,
-      alertType: (product.onHand || 0) <= 0 ? 'out_of_stock' as const : 'low_stock' as const,
-      severity: (product.onHand || 0) <= 0 ? 'high' as const : 'medium' as const,
+      alertType: (product.onHand || 0) <= 0 ? 'out_of_stock' : 'low_stock',
+      severity: (product.onHand || 0) <= 0 ? 'high' : 'medium',
       createdAt: new Date()
     }));
   }
@@ -202,111 +223,6 @@ export class StockService {
     });
   }
 
-  async adjustStock(adjustment: StockAdjustment) {
-    // Create stock adjustment transaction
-    return await this.prisma.$transaction(async (prisma) => {
-      // Create stock movement record
-      const movement = await prisma.stockMovement.create({
-        data: {
-          productId: adjustment.productId,
-          warehouseId: adjustment.warehouseId,
-          movementType: 'adjustment',
-          quantity: adjustment.quantity,
-          reason: adjustment.reason,
-          notes: adjustment.notes,
-          createdBy: adjustment.adjustedBy
-        }
-      });
-
-      // Update product stock level
-      await prisma.product.update({
-        where: { id: adjustment.productId },
-        data: {
-          onHand: {
-            increment: adjustment.quantity
-          }
-        }
-      });
-
-      return movement;
-    });
-  }
-
-  async reserveStock(reservation: StockReservation) {
-    // Implementation for stock reservation
-    return await this.prisma.$transaction(async (prisma) => {
-      const reservations = [];
-
-      for (const item of reservation.items) {
-        // Check available stock
-        const product = await prisma.product.findUnique({
-          where: { id: item.productId }
-        });
-
-        if (!product || (product.onHand || 0) < item.quantity) {
-          throw new Error(`Insufficient stock for product ${item.productId}`);
-        }
-
-        // Create reservation
-        const stockReservation = await prisma.stockReservation.create({
-          data: {
-            productId: item.productId,
-            manufacturingOrderId: reservation.manufacturingOrderId,
-            quantity: item.quantity,
-            warehouseId: item.warehouseId,
-            reservedBy: reservation.reservedBy,
-            status: 'active'
-          }
-        });
-
-        // Update product reserved quantity
-        await prisma.product.update({
-          where: { id: item.productId },
-          data: {
-            reserved: {
-              increment: item.quantity
-            }
-          }
-        });
-
-        reservations.push(stockReservation);
-      }
-
-      return reservations;
-    });
-  }
-
-  async releaseStockReservation(reservationId: string, userId: string) {
-    return await this.prisma.$transaction(async (prisma) => {
-      const reservation = await prisma.stockReservation.findUnique({
-        where: { id: reservationId }
-      });
-
-      if (!reservation) {
-        throw new Error('Reservation not found');
-      }
-
-      // Update reservation status
-      await prisma.stockReservation.update({
-        where: { id: reservationId },
-        data: {
-          status: 'released',
-          releasedBy: userId,
-          releasedAt: new Date()
-        }
-      });
-
-      // Update product reserved quantity
-      await prisma.product.update({
-        where: { id: reservation.productId },
-        data: {
-          reserved: {
-            decrement: reservation.quantity
-          }
-        }
-      });
-    });
-  }
 
   private async calculateTotalInventoryValue(): Promise<number> {
     const result = await this.prisma.product.aggregate({
@@ -369,5 +285,135 @@ export class StockService {
         }
       }
     });
+  }
+
+  // Stock adjustment method
+  async adjustStock(adjustment: StockAdjustment) {
+    try {
+      // Create stock movement record
+      const stockMovement = await this.prisma.stockMovement.create({
+        data: {
+          productId: adjustment.productId,
+          warehouseId: adjustment.warehouseId || 'default-warehouse',
+          movementType: adjustment.quantity > 0 ? 'IN' : 'OUT',
+          quantity: Math.abs(adjustment.quantity),
+          reference: `ADJ-${Date.now()}`,
+          notes: `${adjustment.reason}${adjustment.notes ? ` - ${adjustment.notes}` : ''}`,
+          createdBy: adjustment.adjustedBy
+        },
+        include: {
+          product: true,
+          warehouse: true
+        }
+      });
+
+      // Update product stock levels
+      await this.prisma.product.update({
+        where: { id: adjustment.productId },
+        data: {
+          onHand: {
+            increment: adjustment.quantity
+          },
+          available: {
+            increment: adjustment.quantity
+          }
+        }
+      });
+
+      return stockMovement;
+    } catch (error) {
+      console.error('Stock adjustment error:', error);
+      throw new Error('Failed to adjust stock');
+    }
+  }
+
+  // Stock reservation method
+  async reserveStock(reservation: StockReservation) {
+    try {
+      const reservationRecord = await this.prisma.stockReservation.create({
+        data: {
+          manufacturingOrderId: reservation.manufacturingOrderId,
+          status: 'ACTIVE',
+          reservedBy: reservation.reservedBy,
+          items: {
+            create: reservation.items.map(item => ({
+              productId: item.productId,
+              quantity: item.quantity,
+              warehouseId: item.warehouseId || 'default-warehouse'
+            }))
+          }
+        },
+        include: {
+          items: {
+            include: {
+              product: true,
+              warehouse: true
+            }
+          }
+        }
+      });
+
+      // Update available quantities
+      for (const item of reservation.items) {
+        await this.prisma.product.update({
+          where: { id: item.productId },
+          data: {
+            available: {
+              decrement: item.quantity
+            }
+          }
+        });
+      }
+
+      return reservationRecord;
+    } catch (error) {
+      console.error('Stock reservation error:', error);
+      throw new Error('Failed to reserve stock');
+    }
+  }
+
+  // Release stock reservation method
+  async releaseStockReservation(reservationId: string, userId: string) {
+    try {
+      const reservation = await this.prisma.stockReservation.findUnique({
+        where: { id: reservationId },
+        include: { items: true }
+      });
+
+      if (!reservation) {
+        throw new Error('Reservation not found');
+      }
+
+      if (reservation.status !== 'ACTIVE') {
+        throw new Error('Reservation is not active');
+      }
+
+      // Update reservation status
+      await this.prisma.stockReservation.update({
+        where: { id: reservationId },
+        data: {
+          status: 'RELEASED',
+          releasedAt: new Date(),
+          releasedBy: userId
+        }
+      });
+
+      // Restore available quantities
+      for (const item of reservation.items) {
+        await this.prisma.product.update({
+          where: { id: item.productId },
+          data: {
+            available: {
+              increment: item.quantity
+            }
+          }
+        });
+      }
+
+      return { success: true, message: 'Stock reservation released successfully' };
+    } catch (error) {
+      console.error('Release stock reservation error:', error);
+      throw new Error('Failed to release stock reservation');
+    }
   }
 }

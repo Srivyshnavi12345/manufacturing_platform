@@ -100,13 +100,13 @@ export default function stockRoutes(stockService: StockService): Router {
         });
       }
 
-      res.json({
+      return res.json({
         success: true,
         data: stock
       });
     } catch (error) {
       console.error('Get product stock error:', error);
-      res.status(500).json({
+      return res.status(500).json({
         success: false,
         error: 'Failed to retrieve product stock'
       });

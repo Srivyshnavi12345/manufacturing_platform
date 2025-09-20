@@ -1,99 +1,19 @@
-import { Router } from 'express';
-import { ManufacturingOrderController } from '../controllers/ManufacturingOrderController';
-import { authMiddleware } from '../../../shared/src/middleware/auth';
-import { roleGuard } from '../../../shared/src/middleware/roleGuard';
+import express from 'express';
+import { ManufacturingController } from '../controllers/manufacturingController';
 
-const router = Router();
-const manufacturingOrderController = new ManufacturingOrderController();
+const router: express.Router = express.Router();
+const controller = new ManufacturingController();
 
-// Dashboard Metrics - Real-time KPIs
-router.get('/dashboard', 
-  authMiddleware, 
-  manufacturingOrderController.getDashboardMetrics
-);
+// Manufacturing Orders Routes
+router.post('/', controller.createOrder.bind(controller));
+router.get('/', controller.getOrders.bind(controller));
+router.put('/:id', controller.updateOrder.bind(controller));
+router.delete('/:id', controller.deleteOrder.bind(controller));
+router.get('/analytics', controller.getAnalytics.bind(controller));
 
-// Manufacturing Orders CRUD
-router.get('/orders', 
-  authMiddleware,
-  manufacturingOrderController.getOrders
-);
-
-router.post('/orders', 
-  authMiddleware,
-  roleGuard(['manufacturing_manager', 'admin']),
-  manufacturingOrderController.createOrder
-);
-
-router.get('/orders/:id', 
-  authMiddleware,
-  manufacturingOrderController.getOrderDetails
-);
-
-router.put('/orders/:id', 
-  authMiddleware,
-  roleGuard(['manufacturing_manager', 'admin']),
-  manufacturingOrderController.updateOrder
-);
-
-router.delete('/orders/:id', 
-  authMiddleware,
-  roleGuard(['manufacturing_manager', 'admin']),
-  manufacturingOrderController.deleteOrder
-);
-
-// State Management
-router.put('/orders/:id/confirm', 
-  authMiddleware,
-  roleGuard(['manufacturing_manager', 'admin']),
-  manufacturingOrderController.confirmOrder
-);
-
-router.put('/orders/:id/start', 
-  authMiddleware,
-  roleGuard(['manufacturing_manager', 'admin']),
-  manufacturingOrderController.startOrder
-);
-
-router.put('/orders/:id/complete', 
-  authMiddleware,
-  roleGuard(['manufacturing_manager', 'admin']),
-  manufacturingOrderController.completeOrder
-);
-
-router.put('/orders/:id/cancel', 
-  authMiddleware,
-  roleGuard(['manufacturing_manager', 'admin']),
-  manufacturingOrderController.cancelOrder
-);
-
-// BOM Management
-router.get('/orders/:id/bom-explosion', 
-  authMiddleware,
-  manufacturingOrderController.getBomExplosion
-);
-
-router.post('/orders/:id/attach-bom', 
-  authMiddleware,
-  roleGuard(['manufacturing_manager', 'admin']),
-  manufacturingOrderController.attachBom
-);
-
-// Progress Tracking
-router.get('/orders/:id/progress', 
-  authMiddleware,
-  manufacturingOrderController.getOrderProgress
-);
-
-// Dependencies & Planning
-router.get('/orders/:id/dependencies', 
-  authMiddleware,
-  manufacturingOrderController.getOrderDependencies
-);
-
-router.post('/orders/schedule', 
-  authMiddleware,
-  roleGuard(['manufacturing_manager', 'admin']),
-  manufacturingOrderController.scheduleOrders
-);
+// Manufacturing Order Status Updates with Notifications
+router.post('/:id/start', controller.startOrder.bind(controller));
+router.post('/:id/complete', controller.completeOrder.bind(controller));
+router.post('/:id/cancel', controller.cancelOrder.bind(controller));
 
 export default router;

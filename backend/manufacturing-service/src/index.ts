@@ -1,120 +1,111 @@
-import express from 'express';
+import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import dotenv from 'dotenv';
-import { PrismaClient } from '@prisma/client';
-import { manufacturingLogger, ManufacturingCache } from '@manufacturing-system/shared';
 
 // Import routes
-import manufacturingOrderRoutes from './routes/manufacturing-orders';
+import manufacturingOrderRoutes from './routes/manufacturingOrders';
+import workOrderRoutes from './routes/workOrders';
 import bomRoutes from './routes/bom';
-import productRoutes from './routes/products';
+import qualityRoutes from './routes/quality';
 
 // Load environment variables
-dotenv.config({ path: '../.env' });
+dotenv.config({ path: '../../.env' });
 
-const app = express();
+const app: express.Application = express();
 const PORT = process.env.MANUFACTURING_SERVICE_PORT || 3002;
-const prisma = new PrismaClient();
-const cache = new ManufacturingCache('manufacturing-service');
 
 // Middleware
 app.use(helmet());
-app.use(cors());
-app.use(morgan('combined', {
-  stream: {
-    write: (message: string) => {
-      manufacturingLogger.info(message.trim(), { service: 'manufacturing-service' });
-    }
-  }
+app.use(cors({
+    origin: ['http://localhost:3000', 'http://localhost:8080', 'http://localhost:3010'],
+    credentials: true
 }));
 
+app.use(morgan('combined'));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 
 // Health check endpoint
-app.get('/health', async (req, res) => {
-  try {
-    // Check database connection
-    await prisma.$queryRaw`SELECT 1`;
-    
-    // Check cache connection
-    const cacheHealthy = await cache.isHealthy();
-
-    res.json({
-      status: 'healthy',
-      service: 'manufacturing-service',
-      timestamp: new Date().toISOString(),
-      version: '1.0.0',
-      database: 'connected',
-      cache: cacheHealthy ? 'connected' : 'disconnected',
-      uptime: process.uptime()
-    });
-  } catch (error) {
-    manufacturingLogger.error('Health check failed', {
-      error: error instanceof Error ? error.message : 'Unknown error'
-    });
-
-    res.status(503).json({
-      status: 'unhealthy',
-      service: 'manufacturing-service',
-      timestamp: new Date().toISOString(),
-      error: error instanceof Error ? error.message : 'Unknown error'
-    });
-  }
+app.get('/health', async (req: Request, res: Response) => {
+    try {
+        res.json({
+            status: 'healthy',
+            service: 'manufacturing-service',
+            timestamp: new Date().toISOString(),
+            version: '1.0.0',
+            port: PORT
+        });
+    } catch (error) {
+        console.error('Health check failed:', error);
+        res.status(503).json({
+            status: 'unhealthy',
+            service: 'manufacturing-service',
+            timestamp: new Date().toISOString(),
+            error: error instanceof Error ? error.message : 'Unknown error'
+        });
+    }
 });
 
 // API Routes
 app.use('/api/manufacturing-orders', manufacturingOrderRoutes);
+app.use('/api/work-orders', workOrderRoutes);
 app.use('/api/bom', bomRoutes);
-app.use('/api/products', productRoutes);
+app.use('/api/quality', qualityRoutes);
 
 // Error handling middleware
-app.use((error: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
-  manufacturingLogger.error('Unhandled error in Manufacturing Service', {
-    error: error.message,
-    stack: error.stack,
-    path: req.path,
-    method: req.method
-  });
-
-  res.status(500).json({
-    success: false,
-    error: 'Internal server error',
-    message: 'Something went wrong in the manufacturing service'
-  });
+app.use((error: any, req: Request, res: Response, next: NextFunction) => {
+    console.error('Unhandled error in Manufacturing Service:', error);
+    res.status(500).json({
+        success: false,
+        error: 'Internal server error',
+        message: 'Something went wrong in the manufacturing service'
+    });
 });
 
 // 404 handler
-app.all('*', (req, res) => {
-  res.status(404).json({
-    success: false,
-    error: 'Route not found',
-    message: `The endpoint ${req.method} ${req.path} does not exist`
-  });
+app.all('*', (req: Request, res: Response) => {
+    res.status(404).json({
+        success: false,
+        error: 'Route not found',
+        message: `The endpoint ${req.method} ${req.path} does not exist`
+    });
 });
 
 // Graceful shutdown
-process.on('SIGTERM', async () => {
-  manufacturingLogger.info('SIGTERM received, shutting down Manufacturing Service gracefully');
-  await prisma.$disconnect();
-  process.exit(0);
+process.on('SIGTERM', () => {
+    console.log('SIGTERM received, shutting down Manufacturing Service gracefully');
+    process.exit(0);
 });
 
-process.on('SIGINT', async () => {
-  manufacturingLogger.info('SIGINT received, shutting down Manufacturing Service gracefully');
-  await prisma.$disconnect();
-  process.exit(0);
+process.on('SIGINT', () => {
+    console.log('SIGINT received, shutting down Manufacturing Service gracefully');
+    process.exit(0);
 });
 
 // Start server
 app.listen(PORT, () => {
-  manufacturingLogger.info(`🏭 Manufacturing Service started successfully`, {
-    port: PORT,
-    environment: process.env.NODE_ENV,
-    timestamp: new Date().toISOString()
-  });
+    console.log(`🏭 Manufacturing Service started successfully on port ${PORT}`);
+    console.log(`📊 Manufacturing API endpoints:`);
+    console.log(`   - POST   /api/manufacturing-orders     - Create manufacturing order`);
+    console.log(`   - GET    /api/manufacturing-orders     - Get manufacturing orders`);
+    console.log(`   - PUT    /api/manufacturing-orders/:id - Update manufacturing order`);
+    console.log(`   - DELETE /api/manufacturing-orders/:id - Delete manufacturing order`);
+    console.log(`   - GET    /api/manufacturing-orders/analytics - Get production analytics`);
+    console.log(`   - POST   /api/work-orders               - Create work order`);
+    console.log(`   - GET    /api/work-orders/operator/:id  - Get operator work orders`);
+    console.log(`   - PUT    /api/work-orders/:id/status    - Update work order status`);
+    console.log(`   - GET    /api/work-orders/analytics     - Get work order analytics`);
+    console.log(`   - POST   /api/bom                       - Create BOM entry`);
+    console.log(`   - GET    /api/bom/product/:id           - Get BOM for product`);
+    console.log(`   - PUT    /api/bom/:id                   - Update BOM entry`);
+    console.log(`   - POST   /api/quality                   - Create quality inspection`);
+    console.log(`   - PUT    /api/quality/:id               - Update quality inspection`);
+    console.log(`   - GET    /api/quality                   - Get quality inspections`);
+    console.log(`   - GET    /health                        - Health check`);
+    console.log(`🌐 Environment: ${process.env.NODE_ENV || 'development'}`);
+    console.log(`⏰ Started at: ${new Date().toISOString()}`);
 });
 
 export default app;
