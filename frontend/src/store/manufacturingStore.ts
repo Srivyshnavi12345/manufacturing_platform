@@ -93,6 +93,7 @@ interface ManufacturingState {
   updateWorkOrderStatus: (id: string, status: WorkOrder['status']) => void;
   addStockTransaction: (transaction: Omit<StockTransaction, 'id' | 'runningBalance'>) => void;
   updateWorkCenter: (id: string, updates: Partial<WorkCenter>) => void;
+  createWorkCenter: (workCenter: Omit<WorkCenter, 'id'>) => Promise<void>;
 }
 
 // Mock data
@@ -365,6 +366,17 @@ export const useManufacturingStore = create<ManufacturingState>((set, get) => ({
       workCenters: state.workCenters.map(wc =>
         wc.id === id ? { ...wc, ...updates } : wc
       )
+    }));
+  },
+  createWorkCenter: async (workCenter) => {
+    set(state => ({
+      workCenters: [
+        ...state.workCenters,
+        {
+          ...workCenter,
+          id: Math.random().toString(36).slice(2, 11)
+        }
+      ]
     }));
   }
 }));

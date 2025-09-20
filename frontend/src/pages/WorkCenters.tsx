@@ -14,7 +14,7 @@ import {
   Edit,
   Wrench,
   AlertTriangle,
-  CheckCircle
+  CheckCircle,Plus
 } from 'lucide-react';
 import {
   Dialog,
@@ -27,7 +27,7 @@ import {
 import { toast } from 'sonner';
 
 const WorkCenters: React.FC = () => {
-  const { workCenters, updateWorkCenter } = useManufacturingStore();
+  const { workCenters, updateWorkCenter, createWorkCenter } = useManufacturingStore();
   const [editingCenter, setEditingCenter] = useState<string | null>(null);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [formData, setFormData] = useState({
@@ -38,6 +38,19 @@ const WorkCenters: React.FC = () => {
     currentUtilization: 0,
     status: 'active' as 'active' | 'maintenance' | 'idle'
   });
+
+  const addWorkCenter = () => {
+    setFormData({
+      code: '',
+      name: '',
+      costPerHour: 0,
+      capacityPerHour: 0,
+      currentUtilization: 0,
+      status: 'active'
+    });
+    setEditingCenter(null);
+    setIsDialogOpen(true);
+  };
 
   const handleEdit = (center: any) => {
     setFormData({
@@ -52,13 +65,22 @@ const WorkCenters: React.FC = () => {
     setIsDialogOpen(true);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
-    if (editingCenter) {
-      updateWorkCenter(editingCenter, formData);
-      toast.success('Work center updated successfully');
+    try {
+      if (editingCenter) {
+        updateWorkCenter(editingCenter, formData);
+        toast.success('Work center updated successfully');
+      } else {
+        // This is a new work center
+        await createWorkCenter(formData);
+        toast.success('Work center created successfully');
+      }
       resetForm();
+    } catch (error) {
+      toast.error('Failed to save work center');
+      console.error('Error:', error);
     }
   };
 
@@ -93,6 +115,19 @@ const WorkCenters: React.FC = () => {
         icon: Clock
       }
     };
+
+    const addWorkCenter = () => {
+      setFormData({
+        code: '',
+        name: '',
+        costPerHour: 0,
+        capacityPerHour: 0,
+        currentUtilization: 0,
+        status: 'active'
+      });
+      setEditingCenter(null);
+      setIsDialogOpen(true);
+    }
 
     const config = statusConfig[status as keyof typeof statusConfig] || statusConfig.active;
     const IconComponent = config.icon;
@@ -134,6 +169,91 @@ const WorkCenters: React.FC = () => {
           <h1 className="text-3xl font-bold text-foreground">Work Centers</h1>
           <p className="text-muted-foreground mt-1">Monitor and manage your production facilities</p>
         </div>
+        <Dialog open={isDialogOpen && !editingCenter} onOpenChange={setIsDialogOpen}>
+          <DialogTrigger asChild>
+            <Button className="bg-gradient-to-r from-primary to-primary-hover hover:from-primary-hover hover:to-primary" onClick={addWorkCenter}>
+              <Plus className="w-4 h-4 mr-2" />
+              Add Work Center
+            </Button>
+          </DialogTrigger>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Add Work Center</DialogTitle>
+              <DialogDescription>
+                Create a new work center for your production facility.
+              </DialogDescription>
+            </DialogHeader>
+            
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="code">Code</Label>
+                  <Input
+                    id="code"
+                    value={formData.code}
+                    onChange={(e) => setFormData({...formData, code: e.target.value})}
+                    placeholder="WC001"
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="name">Name</Label>
+                  <Input
+                    id="name"
+                    value={formData.name}
+                    onChange={(e) => setFormData({...formData, name: e.target.value})}
+                    placeholder="Assembly Line 1"
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="costPerHour">Cost per Hour ($)</Label>
+                  <Input
+                    id="costPerHour"
+                    type="number"
+                    step="0.01"
+                    value={formData.costPerHour}
+                    onChange={(e) => setFormData({...formData, costPerHour: parseFloat(e.target.value)})}
+                    min="0"
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="capacityPerHour">Capacity/Hour</Label>
+                  <Input
+                    id="capacityPerHour"
+                    type="number"
+                    value={formData.capacityPerHour}
+                    onChange={(e) => setFormData({...formData, capacityPerHour: parseInt(e.target.value)})}
+                    min="0"
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="utilization">Current Utilization (%)</Label>
+                  <Input
+                    id="utilization"
+                    type="number"
+                    min="0"
+                    max="100"
+                    value={formData.currentUtilization}
+                    onChange={(e) => setFormData({...formData, currentUtilization: parseInt(e.target.value)})}
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-4">
+                <Button type="button" variant="outline" onClick={resetForm}>
+                  Cancel
+                </Button>
+                <Button type="submit">
+                  Create Work Center
+                </Button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
       </div>
 
       {/* Summary Cards */}
@@ -222,9 +342,9 @@ const WorkCenters: React.FC = () => {
                       <form onSubmit={handleSubmit} className="space-y-4">
                         <div className="grid grid-cols-2 gap-4">
                           <div className="space-y-2">
-                            <Label htmlFor="code">Code</Label>
+                            <Label htmlFor="edit-code">Code</Label>
                             <Input
-                              id="code"
+                              id="edit-code"
                               value={formData.code}
                               onChange={(e) => setFormData({...formData, code: e.target.value})}
                               required
@@ -279,7 +399,7 @@ const WorkCenters: React.FC = () => {
                             Cancel
                           </Button>
                           <Button type="submit">
-                            Update Work Center
+                            {editingCenter ? 'Update Work Center' : 'Create Work Center'}
                           </Button>
                         </div>
                       </form>
