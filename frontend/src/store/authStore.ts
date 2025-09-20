@@ -6,68 +6,49 @@ export interface User {
   loginId: string;
   email: string;
   fullName: string;
-  userType: 'business_owner' | 'manufacturing_manager' | 'production_planner' | 'operator' | 'inventory_manager';
+  userType: 'business_owner' | 'manufacturing_manager' | 'production_planner' | 'operator' | 'inventory_manager' | 'quality_controller';
   avatar?: string;
 }
 
 interface AuthState {
   user: User | null;
   isAuthenticated: boolean;
+  token: string | null;
   login: (loginId: string, password: string) => Promise<{ success: boolean; error?: string }>;
   signup: (data: { loginId: string; email: string; password: string; confirmPassword: string; fullName: string; userType: string }) => Promise<{ success: boolean; error?: string }>;
   logout: () => void;
   forgotPassword: (email: string) => Promise<{ success: boolean; error?: string }>;
   verifyOTP: (otp: string) => Promise<{ success: boolean; error?: string }>;
+  resetPassword: (email: string, otp: string, newPassword: string) => Promise<{ success: boolean; error?: string }>;
+  currentEmail: string | null; // Store email for password reset flow
 }
 
-// Mock users database
-const mockUsers: (User & { password: string })[] = [
-  {
-    id: '1',
-    loginId: 'admin001',
-    email: 'admin@company.com',
-    password: 'Admin@123',
-    fullName: 'John Anderson',
-    userType: 'business_owner',
-    avatar: '/avatars/admin.jpg'
-  },
-  {
-    id: '2',
-    loginId: 'manager01',
-    email: 'manager@company.com',
-    password: 'Manager@123',
-    fullName: 'Sarah Williams',
-    userType: 'manufacturing_manager',
-    avatar: '/avatars/manager.jpg'
-  },
-  {
-    id: '3',
-    loginId: 'planner01',
-    email: 'planner@company.com',
-    password: 'Planner@123',
-    fullName: 'Mike Chen',
-    userType: 'production_planner',
-    avatar: '/avatars/planner.jpg'
-  },
-  {
-    id: '4',
-    loginId: 'operator01',
-    email: 'operator@company.com',
-    password: 'Operator@123',
-    fullName: 'Emma Davis',
-    userType: 'operator',
-    avatar: '/avatars/operator.jpg'
-  },
-  {
-    id: '5',
-    loginId: 'inventory01',
-    email: 'inventory@company.com',
-    password: 'Inventory@123',
-    fullName: 'Robert Johnson',
-    userType: 'inventory_manager',
-    avatar: '/avatars/inventory.jpg'
+// API Configuration
+const API_BASE_URL = 'http://localhost:3010/api/auth';
+
+// API Helper function
+const apiCall = async (endpoint: string, options: RequestInit = {}) => {
+  try {
+    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+      headers: {
+        'Content-Type': 'application/json',
+        ...options.headers,
+      },
+      ...options,
+    });
+
+    const data = await response.json();
+    
+    if (!response.ok) {
+      return { success: false, error: data.message || data.error || 'An error occurred' };
+    }
+    
+    return { success: true, data };
+  } catch (error) {
+    console.error('API Error:', error);
+    return { success: false, error: 'Network error. Please check if the server is running.' };
   }
-];
+};
 
 // Validation functions
 const validateLoginId = (loginId: string): string | null => {
@@ -106,108 +87,147 @@ export const useAuthStore = create<AuthState>()(
     (set, get) => ({
       user: null,
       isAuthenticated: false,
+      token: null,
+      currentEmail: null,
 
       login: async (loginId: string, password: string) => {
-        // Simulate API delay
-        await new Promise(resolve => setTimeout(resolve, 1000));
+        const result = await apiCall('/login', {
+          method: 'POST',
+          body: JSON.stringify({ loginId, password }),
+        });
 
-        const user = mockUsers.find(u => u.loginId === loginId && u.password === password);
-        
-        if (!user) {
-          return { success: false, error: 'Invalid Login ID or Password' };
+        if (result.success && result.data) {
+          const { user, token } = result.data.data;
+          set({ 
+            user: {
+              id: user.id,
+              loginId: user.loginId,
+              email: user.email,
+              fullName: user.fullName,
+              userType: user.userType,
+            }, 
+            isAuthenticated: true, 
+            token 
+          });
+          return { success: true };
         }
 
-        const { password: _, ...userWithoutPassword } = user;
-        set({ user: userWithoutPassword, isAuthenticated: true });
-        return { success: true };
+        return result;
       },
 
       signup: async (data) => {
-        // Simulate API delay
-        await new Promise(resolve => setTimeout(resolve, 1000));
-
-        // Validate login ID
+        // Client-side validation
         const loginIdError = validateLoginId(data.loginId);
         if (loginIdError) {
           return { success: false, error: loginIdError };
         }
 
-        // Check if login ID is unique
-        if (mockUsers.find(u => u.loginId === data.loginId)) {
-          return { success: false, error: 'Login ID already exists' };
-        }
-
-        // Validate email
         const emailError = validateEmail(data.email);
         if (emailError) {
           return { success: false, error: emailError };
         }
 
-        // Check if email is unique
-        if (mockUsers.find(u => u.email === data.email)) {
-          return { success: false, error: 'Email address already exists' };
-        }
-
-        // Validate password
         const passwordError = validatePassword(data.password);
         if (passwordError) {
           return { success: false, error: passwordError };
         }
 
-        // Check password confirmation
         if (data.password !== data.confirmPassword) {
           return { success: false, error: 'Passwords do not match' };
         }
 
-        // Create new user
-        const newUser = {
-          id: Date.now().toString(),
-          loginId: data.loginId,
-          email: data.email,
-          password: data.password,
-          fullName: data.fullName,
-          userType: data.userType as User['userType']
-        };
+        const result = await apiCall('/register', {
+          method: 'POST',
+          body: JSON.stringify({
+            loginId: data.loginId,
+            email: data.email,
+            password: data.password,
+            fullName: data.fullName,
+            userType: data.userType,
+          }),
+        });
 
-        mockUsers.push(newUser);
-        
-        const { password: _, ...userWithoutPassword } = newUser;
-        set({ user: userWithoutPassword, isAuthenticated: true });
-        return { success: true };
-      },
+        if (result.success && result.data) {
+          const { user, token } = result.data.data;
+          set({ 
+            user: {
+              id: user.id,
+              loginId: user.loginId,
+              email: user.email,
+              fullName: user.fullName,
+              userType: user.userType,
+            }, 
+            isAuthenticated: true, 
+            token 
+          });
+          return { success: true };
+        }
 
-      logout: () => {
-        set({ user: null, isAuthenticated: false });
+        return result;
       },
 
       forgotPassword: async (email: string) => {
-        // Simulate API delay
-        await new Promise(resolve => setTimeout(resolve, 1000));
-
-        const user = mockUsers.find(u => u.email === email);
-        if (!user) {
-          return { success: false, error: 'Email address not found' };
+        const emailError = validateEmail(email);
+        if (emailError) {
+          return { success: false, error: emailError };
         }
 
-        // In real app, would send OTP to email
-        return { success: true };
+        const result = await apiCall('/forgot-password', {
+          method: 'POST',
+          body: JSON.stringify({ email }),
+        });
+
+        if (result.success) {
+          set({ currentEmail: email }); // Store email for password reset flow
+        }
+
+        return result;
       },
 
       verifyOTP: async (otp: string) => {
-        // Simulate API delay
-        await new Promise(resolve => setTimeout(resolve, 1000));
-
-        // Mock OTP verification (accept "123456" as valid OTP)
-        if (otp === '123456') {
-          return { success: true };
+        // This is just for verification step, actual password reset happens in resetPassword
+        if (!otp || otp.length !== 6) {
+          return { success: false, error: 'Please enter a 6-digit OTP' };
         }
         
-        return { success: false, error: 'Invalid OTP. Try 123456 for demo.' };
-      }
+        // Return success to proceed to password reset step
+        // The actual OTP verification happens in resetPassword
+        return { success: true };
+      },
+
+      resetPassword: async (email: string, otp: string, newPassword: string) => {
+        const passwordError = validatePassword(newPassword);
+        if (passwordError) {
+          return { success: false, error: passwordError };
+        }
+
+        const result = await apiCall('/reset-password', {
+          method: 'POST',
+          body: JSON.stringify({
+            email,
+            otp,
+            newPassword,
+          }),
+        });
+
+        if (result.success) {
+          set({ currentEmail: null }); // Clear stored email after successful reset
+        }
+
+        return result;
+      },
+
+      logout: () => {
+        set({ user: null, isAuthenticated: false, token: null, currentEmail: null });
+      },
     }),
     {
       name: 'auth-storage',
-      partialize: (state) => ({ user: state.user, isAuthenticated: state.isAuthenticated }),
+      partialize: (state) => ({ 
+        user: state.user, 
+        isAuthenticated: state.isAuthenticated, 
+        token: state.token 
+      }),
     }
   )
 );

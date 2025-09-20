@@ -10,7 +10,7 @@ async function deploySchemaInChunks() {
   try {
     console.log('🚀 Deploying Final Production Schema in chunks...');
     
-    const schema = fs.readFileSync('./database/final_production_schema.sql', 'utf8');
+    const schema = fs.readFileSync('../database/final_production_schema.sql', 'utf8');
     
     // Split schema into executable chunks
     const chunks = [

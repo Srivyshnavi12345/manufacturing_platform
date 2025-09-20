@@ -49,7 +49,8 @@ const Signup: React.FC = () => {
     { value: 'manufacturing_manager', label: 'Manufacturing Manager' },
     { value: 'production_planner', label: 'Production Planner' },
     { value: 'operator', label: 'Operator' },
-    { value: 'inventory_manager', label: 'Inventory Manager' }
+    { value: 'inventory_manager', label: 'Inventory Manager' },
+    { value: 'quality_controller', label: 'Quality Controller' }
   ];
 
   return (

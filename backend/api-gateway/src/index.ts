@@ -5,6 +5,7 @@ import morgan from 'morgan';
 import { createProxyMiddleware } from 'http-proxy-middleware';
 import dotenv from 'dotenv';
 import { authMiddleware, rateLimitMiddleware, errorHandler } from './middleware';
+import authSimpleRoutes from './routes/auth-simple';
 import { manufacturingLogger } from '@manufacturing-system/shared';
 
 // Load environment variables
