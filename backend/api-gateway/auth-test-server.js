@@ -7,11 +7,23 @@ const nodemailer = require('nodemailer');
 const { createClient } = require('@supabase/supabase-js');
 require('dotenv').config({ path: '../.env' });
 
+console.log('🔑 JWT_SECRET loaded:', process.env.JWT_SECRET ? '✅ Found' : '❌ Missing');
+
+// Import our new session and RBAC managers
+const SessionCacheManager = require('./src/services/SessionCacheManager');
+const { 
+  authenticateToken, 
+  requireRole, 
+  requirePermission,
+  rateLimitByIP,
+  sessionManager
+} = require('./src/middleware/rbacMiddleware');
+
 const app = express();
 const PORT = 3010;
 
 // Configuration
-const JWT_SECRET = 'test-jwt-secret-key-for-authentication';
+const JWT_SECRET = process.env.JWT_SECRET || 'test-jwt-secret-key-for-authentication';
 const GMAIL_USER = 'nutalapatisrikrishna85@gmail.com';
 const GMAIL_APP_PASSWORD = 'srby gwoe hwbe inov'; 
 
@@ -24,13 +36,22 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY, {
   auth: { autoRefreshToken: false, persistSession: false }
 });
 
+// Initialize Session Cache Manager
+const cacheManager = new SessionCacheManager();
+
 // In-memory storage (DEPRECATED - will be replaced with Supabase)
 let users = [];
 let otpTokens = []; // Store OTP codes with expiration
 
 // Middleware
-app.use(cors());
+app.use(cors({
+  origin: ['http://localhost:3000', 'http://localhost:5173', 'http://localhost:4173', 'http://localhost:8080'],
+  credentials: true
+}));
 app.use(express.json());
+
+// Rate limiting for auth endpoints
+app.use('/api/auth', rateLimitByIP);
 
 // Email Service with real Gmail SMTP
 class EmailService {
@@ -560,10 +581,11 @@ app.post('/api/auth/register', async (req, res) => {
   }
 });
 
-// Login endpoint
+// Login endpoint with session management
 app.post('/api/auth/login', async (req, res) => {
   try {
     const { loginId, email, password } = req.body;
+    const clientIP = req.ip || req.connection.remoteAddress;
 
     // Support both loginId and email for login
     const identifier = loginId || email;
@@ -573,6 +595,16 @@ app.post('/api/auth/login', async (req, res) => {
         success: false,
         error: 'Missing credentials',
         message: 'Login ID/Email and password are required'
+      });
+    }
+
+    // Check if IP is blocked due to failed attempts
+    const isBlocked = await cacheManager.isIPBlocked(clientIP);
+    if (isBlocked) {
+      return res.status(429).json({
+        success: false,
+        error: 'Too many failed attempts',
+        message: 'Account temporarily locked due to failed login attempts'
       });
     }
 
@@ -598,6 +630,9 @@ app.post('/api/auth/login', async (req, res) => {
     }
 
     if (!user) {
+      // Track failed login attempt
+      await cacheManager.trackFailedLogin(clientIP);
+      
       return res.status(401).json({
         success: false,
         error: 'Invalid credentials',
@@ -608,12 +643,18 @@ app.post('/api/auth/login', async (req, res) => {
     // Verify password
     const isValidPassword = await bcrypt.compare(password, user.password_hash);
     if (!isValidPassword) {
+      // Track failed login attempt
+      await cacheManager.trackFailedLogin(clientIP);
+      
       return res.status(401).json({
         success: false,
         error: 'Invalid credentials',
         message: 'Invalid login ID/email or password'
       });
     }
+
+    // Clear failed login attempts on successful login
+    await cacheManager.clearFailedAttempts(clientIP);
 
     // Generate JWT token
     const token = jwt.sign(
@@ -626,6 +667,15 @@ app.post('/api/auth/login', async (req, res) => {
       { expiresIn: '24h' }
     );
 
+    // Create session with caching
+    const deviceInfo = {
+      userAgent: req.headers['user-agent'],
+      ip: clientIP,
+      location: 'Unknown' // Could be enhanced with IP geolocation
+    };
+
+    const sessionData = await cacheManager.createSession(user, deviceInfo);
+
     res.json({
       success: true,
       message: 'Login successful',
@@ -636,9 +686,13 @@ app.post('/api/auth/login', async (req, res) => {
           email: user.email,
           fullName: user.full_name,
           userType: user.user_type,
-          lastLogin: new Date()
+          lastLogin: sessionData.lastActivity
         },
-        token
+        token,
+        sessionInfo: {
+          activeUsers: await cacheManager.getActiveUsersCount(),
+          sessionCreated: sessionData.createdAt
+        }
       }
     });
 
@@ -654,7 +708,7 @@ app.post('/api/auth/login', async (req, res) => {
   }
 });
 
-// Forgot password - Generate and send OTP
+// Forgot password - Generate and send OTP with caching
 app.post('/api/auth/forgot-password', async (req, res) => {
   try {
     const { email } = req.body;
@@ -678,7 +732,10 @@ app.post('/api/auth/forgot-password', async (req, res) => {
     // Generate 6-digit OTP
     const otp = generateOTP();
 
-    // Create OTP in database
+    // Store OTP in cache instead of database for better performance
+    await cacheManager.storeOTP(email, otp, 'password_reset');
+
+    // Create OTP in database for backup (existing functionality)
     const otpRecord = await DatabaseService.createOTP(email, otp, 'password_reset');
     if (!otpRecord) {
       return res.status(500).json({
@@ -715,7 +772,7 @@ app.post('/api/auth/forgot-password', async (req, res) => {
   }
 });
 
-// Reset password with OTP - combines verification and reset in one step
+// Reset password with OTP - uses cache-first approach
 app.post('/api/auth/reset-password', async (req, res) => {
   try {
     const { email, otp, newPassword } = req.body;
@@ -728,14 +785,20 @@ app.post('/api/auth/reset-password', async (req, res) => {
       });
     }
 
-    // Verify OTP
-    const otpRecord = await DatabaseService.verifyOTP(email, otp, 'password_reset');
-    if (!otpRecord) {
-      return res.status(400).json({
-        success: false,
-        error: 'Invalid OTP',
-        message: 'Invalid or expired OTP'
-      });
+    // Verify OTP from cache first (faster)
+    const cacheVerification = await cacheManager.verifyOTP(email, otp);
+    
+    // If cache verification fails, try database as fallback
+    let otpRecord = null;
+    if (!cacheVerification.valid) {
+      otpRecord = await DatabaseService.verifyOTP(email, otp, 'password_reset');
+      if (!otpRecord) {
+        return res.status(400).json({
+          success: false,
+          error: 'Invalid OTP',
+          message: 'Invalid or expired OTP'
+        });
+      }
     }
 
     // Find user
@@ -760,6 +823,9 @@ app.post('/api/auth/reset-password', async (req, res) => {
       });
     }
 
+    // Clear any existing sessions for security
+    await cacheManager.destroySession(user.id);
+
     // Extract first name from full_name
     const firstName = user.full_name ? user.full_name.split(' ')[0] : 'User';
 
@@ -772,7 +838,8 @@ app.post('/api/auth/reset-password', async (req, res) => {
       data: {
         passwordChanged: true,
         email: user.email,
-        otpVerified: true
+        otpVerified: true,
+        sessionCleared: true
       }
     });
 
@@ -787,32 +854,6 @@ app.post('/api/auth/reset-password', async (req, res) => {
     });
   }
 });
-
-// Protected route middleware
-const authenticateToken = (req, res, next) => {
-  const authHeader = req.headers['authorization'];
-  const token = authHeader && authHeader.split(' ')[1];
-
-  if (!token) {
-    return res.status(401).json({
-      success: false,
-      error: 'Access token required',
-      message: 'Please provide a valid access token'
-    });
-  }
-
-  jwt.verify(token, JWT_SECRET, (err, decoded) => {
-    if (err) {
-      return res.status(403).json({
-        success: false,
-        error: 'Invalid token',
-        message: 'Token is invalid or expired'
-      });
-    }
-    req.user = decoded;
-    next();
-  });
-};
 
 // Get user profile (protected route)
 app.get('/api/auth/profile', authenticateToken, async (req, res) => {
@@ -909,6 +950,387 @@ app.get('/api/debug/users', async (req, res) => {
     res.status(500).json({
       success: false,
       error: 'Failed to fetch debug data'
+    });
+  }
+});
+
+// =============================================
+// PROTECTED ROUTES WITH ROLE-BASED ACCESS CONTROL
+// =============================================
+
+// Logout endpoint
+app.post('/api/auth/logout', authenticateToken, async (req, res) => {
+  try {
+    const userId = req.user.id;
+    
+    // Destroy session
+    await cacheManager.destroySession(userId);
+    
+    res.json({
+      success: true,
+      message: 'Logged out successfully',
+      data: {
+        sessionDestroyed: true,
+        timestamp: new Date().toISOString()
+      }
+    });
+
+    console.log(`🚪 User logged out: ${req.user.email}`);
+  } catch (error) {
+    console.error('Logout error:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Logout failed'
+    });
+  }
+});
+
+// Dashboard endpoint with role-based data
+app.get('/api/dashboard', authenticateToken, async (req, res) => {
+  try {
+    const { role, id: userId } = req.user;
+    
+    // Check cached dashboard metrics first
+    let dashboardData = await cacheManager.getCachedDashboardMetrics(userId, role);
+    
+    if (!dashboardData) {
+      // Generate role-specific dashboard data
+      dashboardData = await generateDashboardData(role, userId);
+      
+      // Cache the results
+      await cacheManager.cacheDashboardMetrics(userId, role, dashboardData);
+    }
+
+    res.json({
+      success: true,
+      data: dashboardData
+    });
+  } catch (error) {
+    console.error('Dashboard error:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to load dashboard'
+    });
+  }
+});
+
+// Manufacturing Manager only endpoint
+app.get('/api/manufacturing/overview', 
+  authenticateToken, 
+  requireRole(['manufacturing_manager', 'business_owner']), 
+  async (req, res) => {
+    try {
+      res.json({
+        success: true,
+        data: {
+          message: 'Manufacturing overview for managers',
+          userRole: req.user.role,
+          permissions: ['create_orders', 'view_all_orders', 'assign_operators'],
+          stats: {
+            totalOrders: 45,
+            activeOrders: 12,
+            completedToday: 8
+          }
+        }
+      });
+    } catch (error) {
+      res.status(500).json({
+        success: false,
+        error: 'Failed to load manufacturing overview'
+      });
+    }
+  }
+);
+
+// Quality Controller endpoint
+app.get('/api/quality/dashboard', 
+  authenticateToken, 
+  requireRole(['quality_controller', 'manufacturing_manager', 'business_owner']), 
+  async (req, res) => {
+    try {
+      res.json({
+        success: true,
+        data: {
+          message: 'Quality control dashboard',
+          userRole: req.user.role,
+          qualityMetrics: {
+            pendingInspections: 7,
+            passRate: 94.5,
+            defectsToday: 3,
+            approvedOrders: 23
+          }
+        }
+      });
+    } catch (error) {
+      res.status(500).json({
+        success: false,
+        error: 'Failed to load quality dashboard'
+      });
+    }
+  }
+);
+
+// Operator work queue
+app.get('/api/operator/workqueue', 
+  authenticateToken, 
+  requireRole(['operator', 'manufacturing_manager', 'business_owner']), 
+  async (req, res) => {
+    try {
+      res.json({
+        success: true,
+        data: {
+          message: 'Operator work queue',
+          userRole: req.user.role,
+          workOrders: [
+            {
+              id: 'WO-001',
+              product: 'Dining Table',
+              priority: 'High',
+              estimatedTime: '4 hours',
+              status: 'ready'
+            },
+            {
+              id: 'WO-002', 
+              product: 'Chair Assembly',
+              priority: 'Medium',
+              estimatedTime: '2 hours',
+              status: 'in_progress'
+            }
+          ]
+        }
+      });
+    } catch (error) {
+      res.status(500).json({
+        success: false,
+        error: 'Failed to load work queue'
+      });
+    }
+  }
+);
+
+// Inventory Manager endpoint
+app.get('/api/inventory/overview', 
+  authenticateToken, 
+  requireRole(['inventory_manager', 'manufacturing_manager', 'business_owner']), 
+  async (req, res) => {
+    try {
+      res.json({
+        success: true,
+        data: {
+          message: 'Inventory overview',
+          userRole: req.user.role,
+          inventory: {
+            totalItems: 1240,
+            lowStockItems: 15,
+            outOfStock: 3,
+            averageValue: '$124,500'
+          }
+        }
+      });
+    } catch (error) {
+      res.status(500).json({
+        success: false,
+        error: 'Failed to load inventory overview'
+      });
+    }
+  }
+);
+
+// Admin only endpoint
+app.get('/api/admin/system-status', 
+  authenticateToken, 
+  requireRole(['business_owner']), 
+  async (req, res) => {
+    try {
+      const healthCheck = await cacheManager.healthCheck();
+      
+      res.json({
+        success: true,
+        data: {
+          message: 'System status (Admin only)',
+          userRole: req.user.role,
+          systemHealth: healthCheck,
+          activeUsers: await cacheManager.getActiveUsersCount(),
+          uptime: process.uptime(),
+          memory: process.memoryUsage()
+        }
+      });
+    } catch (error) {
+      res.status(500).json({
+        success: false,
+        error: 'Failed to load system status'
+      });
+    }
+  }
+);
+
+// User profile management
+app.put('/api/auth/profile', authenticateToken, async (req, res) => {
+  try {
+    const { fullName } = req.body;
+    const userId = req.user.id;
+
+    if (fullName) {
+      // Update profile in database
+      const { data, error } = await supabase
+        .from('users')
+        .update({ full_name: fullName, updated_at: new Date() })
+        .eq('id', userId)
+        .select()
+        .single();
+
+      if (error) throw error;
+
+      // Update cached profile
+      await cacheManager.cacheUserProfile(data);
+      
+      res.json({
+        success: true,
+        message: 'Profile updated successfully',
+        data: {
+          user: {
+            id: data.id,
+            email: data.email,
+            fullName: data.full_name,
+            role: data.user_type
+          }
+        }
+      });
+    } else {
+      res.status(400).json({
+        success: false,
+        error: 'No data to update'
+      });
+    }
+  } catch (error) {
+    console.error('Profile update error:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to update profile'
+    });
+  }
+});
+
+// Helper function to generate role-specific dashboard data
+async function generateDashboardData(role, userId) {
+  const baseData = {
+    userRole: role,
+    userId: userId,
+    lastUpdated: new Date().toISOString(),
+  };
+
+  switch (role) {
+    case 'business_owner':
+      return {
+        ...baseData,
+        title: 'Business Owner Dashboard',
+        metrics: {
+          totalRevenue: '$245,600',
+          activeOrders: 47,
+          productionEfficiency: '92%',
+          qualityScore: '95.2%'
+        },
+        recentActivity: [
+          'New order #MO-2025-001 created',
+          'Quality inspection completed for Batch #B-456',
+          'Inventory level alert for Steel Rods'
+        ]
+      };
+      
+    case 'manufacturing_manager':
+      return {
+        ...baseData,
+        title: 'Manufacturing Manager Dashboard',
+        metrics: {
+          activeOrders: 23,
+          todayProduction: 15,
+          pendingOrders: 8,
+          workCenterUtilization: '87%'
+        },
+        alerts: [
+          'Work Center #3 scheduled maintenance due',
+          '2 orders behind schedule'
+        ]
+      };
+      
+    case 'quality_controller':
+      return {
+        ...baseData,
+        title: 'Quality Controller Dashboard',
+        metrics: {
+          pendingInspections: 12,
+          passRate: '94.5%',
+          defectsToday: 3,
+          approvedBatches: 18
+        },
+        inspectionQueue: [
+          'Batch #B-789 - Dining Table',
+          'Batch #B-790 - Chair Set'
+        ]
+      };
+      
+    case 'operator':
+      return {
+        ...baseData,
+        title: 'Operator Dashboard',
+        metrics: {
+          assignedTasks: 5,
+          completedToday: 3,
+          hoursWorked: 6.5,
+          nextTask: 'Chair Assembly - WO-003'
+        },
+        workQueue: [
+          'WO-003: Chair Assembly (High Priority)',
+          'WO-004: Table Finishing (Medium Priority)'
+        ]
+      };
+      
+    case 'inventory_manager':
+      return {
+        ...baseData,
+        title: 'Inventory Manager Dashboard',
+        metrics: {
+          totalItems: 1240,
+          lowStockAlerts: 15,
+          outOfStock: 3,
+          purchaseOrders: 7
+        },
+        alerts: [
+          'Wood planks below minimum stock',
+          'Metal brackets need reorder'
+        ]
+      };
+      
+    default:
+      return {
+        ...baseData,
+        title: 'Dashboard',
+        message: 'Welcome to Manufacturing Platform'
+      };
+  }
+}
+
+// Health check endpoint
+app.get('/health', async (req, res) => {
+  try {
+    const healthCheck = await cacheManager.healthCheck();
+    
+    res.json({
+      success: true,
+      status: 'healthy',
+      timestamp: new Date().toISOString(),
+      services: {
+        database: 'connected',
+        redis: healthCheck.redis ? 'connected' : 'disconnected',
+        email: GMAIL_APP_PASSWORD ? 'configured' : 'not_configured'
+      },
+      activeUsers: healthCheck.activeUsers || 0
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      status: 'unhealthy',
+      error: error.message
     });
   }
 });
