@@ -1,10 +1,12 @@
 const dotenv = require('dotenv');
 dotenv.config();
 
-console.log('🔍 Debugging Prisma Environment Variables');
-console.log('========================================');
-console.log('DATABASE_URL:', process.env.DATABASE_URL);
-console.log('DIRECT_URL:', process.env.DIRECT_URL);
+console.log('🔍 Debugging Database Environment Variables');
+console.log('==========================================');
+console.log('SUPABASE_URL:', process.env.SUPABASE_URL ? '✅ Set' : '❌ Missing');
+console.log('SUPABASE_ANON_KEY:', process.env.SUPABASE_ANON_KEY ? '✅ Set' : '❌ Missing');
+console.log('SUPABASE_SERVICE_ROLE_KEY:', process.env.SUPABASE_SERVICE_ROLE_KEY ? '✅ Set' : '❌ Missing');
+console.log('REDIS_URL:', process.env.REDIS_URL ? '✅ Set' : '❌ Missing');
 console.log('');
 
 // Test if the URL is valid

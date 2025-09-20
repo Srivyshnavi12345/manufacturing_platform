@@ -14,28 +14,28 @@ class AdvancedManufacturingDB {
         this.supabaseConfig = {
             url: process.env.SUPABASE_URL,
             anonKey: process.env.SUPABASE_ANON_KEY,
-            serviceKey: process.env.SUPABASE_SERVICE_ROLE_KEY
+            serviceKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
+            // Multi-region configuration
+            regions: {
+                primary: process.env.SUPABASE_URL,
+                replica_us_west: process.env.SUPABASE_REPLICA_US_WEST || process.env.SUPABASE_URL,
+                replica_eu: process.env.SUPABASE_REPLICA_EU || process.env.SUPABASE_URL,
+                replica_asia: process.env.SUPABASE_REPLICA_ASIA || process.env.SUPABASE_URL
+            }
         };
 
         // Validate required environment variables
         this.validateEnvironment();
 
-        // Create specialized Supabase clients
-        this.clients = {
-            // Write operations (uses service role key)
-            write: createClient(this.supabaseConfig.url, this.supabaseConfig.serviceKey, {
-                db: { schema: 'public' },
-                auth: { autoRefreshToken: false, persistSession: false },
-                global: { headers: { 'x-client-info': 'manufacturing-write' } }
-            }),
-            
-            // Read operations (uses anon key for better security)
-            read: createClient(this.supabaseConfig.url, this.supabaseConfig.anonKey, {
-                db: { schema: 'public' },
-                auth: { autoRefreshToken: false, persistSession: false },
-                global: { headers: { 'x-client-info': 'manufacturing-read' } }
-            })
+        // Sharding configuration
+        this.shardConfig = {
+            enabled: process.env.SHARDING_ENABLED === 'true' || false,
+            shardCount: parseInt(process.env.SHARD_COUNT) || 4,
+            strategy: process.env.SHARD_STRATEGY || 'hash' // 'hash', 'range', 'directory'
         };
+
+        // Create specialized Supabase clients with sharding support
+        this.initializeClients();
 
         // Initialize Redis for caching and session management
         this.redisReady = this.initializeRedis();
@@ -44,7 +44,9 @@ class AdvancedManufacturingDB {
         this.metrics = {
             supabaseRequests: { read: 0, write: 0, errors: 0 },
             redisOperations: { hits: 0, misses: 0, sets: 0, errors: 0 },
-            performance: { avgResponseTime: 0, totalRequests: 0 }
+            performance: { avgResponseTime: 0, totalRequests: 0 },
+            sharding: { shardDistribution: {}, crossShardQueries: 0 },
+            replication: { failovers: 0, regionLatency: {} }
         };
 
         // Cache TTL settings from environment
@@ -56,6 +58,162 @@ class AdvancedManufacturingDB {
         };
 
         console.log('✅ Advanced Manufacturing DB initialized with Redis caching');
+    }
+
+    // =============================================
+    // SHARDING & REPLICATION INITIALIZATION
+    // =============================================
+    
+    initializeClients() {
+        const regions = Object.keys(this.supabaseConfig.regions);
+        this.clients = {};
+        this.regionClients = {};
+        
+        // Initialize clients for each region
+        regions.forEach(region => {
+            const regionUrl = this.supabaseConfig.regions[region];
+            
+            this.regionClients[region] = {
+                write: createClient(regionUrl, this.supabaseConfig.serviceKey, {
+                    db: { schema: 'public' },
+                    auth: { autoRefreshToken: false, persistSession: false },
+                    global: { headers: { 'x-client-info': `manufacturing-write-${region}` } }
+                }),
+                read: createClient(regionUrl, this.supabaseConfig.anonKey, {
+                    db: { schema: 'public' },
+                    auth: { autoRefreshToken: false, persistSession: false },
+                    global: { headers: { 'x-client-info': `manufacturing-read-${region}` } }
+                })
+            };
+        });
+
+        // Set primary clients (backward compatibility)
+        this.clients.write = this.regionClients.primary.write;
+        this.clients.read = this.regionClients.primary.read;
+
+        // Initialize shards if sharding is enabled
+        if (this.shardConfig.enabled) {
+            this.initializeShards();
+        }
+
+        console.log(`✅ Initialized clients for ${regions.length} regions`);
+        if (this.shardConfig.enabled) {
+            console.log(`✅ Sharding enabled with ${this.shardConfig.shardCount} shards`);
+        }
+    }
+
+    initializeShards() {
+        this.shards = {};
+        
+        for (let i = 0; i < this.shardConfig.shardCount; i++) {
+            const shardUrl = process.env[`SHARD_${i}_URL`] || this.supabaseConfig.url;
+            const shardKey = process.env[`SHARD_${i}_KEY`] || this.supabaseConfig.serviceKey;
+            
+            this.shards[i] = {
+                write: createClient(shardUrl, shardKey, {
+                    db: { schema: 'public' },
+                    auth: { autoRefreshToken: false, persistSession: false },
+                    global: { headers: { 'x-client-info': `shard-${i}-write` } }
+                }),
+                read: createClient(shardUrl, this.supabaseConfig.anonKey, {
+                    db: { schema: 'public' },
+                    auth: { autoRefreshToken: false, persistSession: false },
+                    global: { headers: { 'x-client-info': `shard-${i}-read` } }
+                })
+            };
+        }
+    }
+
+    // =============================================
+    // SHARDING LOGIC
+    // =============================================
+    
+    getShardForKey(key, table = 'manufacturing_orders') {
+        if (!this.shardConfig.enabled) return 0;
+        
+        switch (this.shardConfig.strategy) {
+            case 'hash':
+                return this.hashSharding(key);
+            case 'range':
+                return this.rangeSharding(key, table);
+            case 'directory':
+                return this.directorySharding(key, table);
+            default:
+                return 0;
+        }
+    }
+
+    hashSharding(key) {
+        // Simple hash-based sharding
+        const hash = this.simpleHash(key.toString());
+        const shard = hash % this.shardConfig.shardCount;
+        
+        // Track shard distribution for metrics
+        if (!this.metrics.sharding.shardDistribution[shard]) {
+            this.metrics.sharding.shardDistribution[shard] = 0;
+        }
+        this.metrics.sharding.shardDistribution[shard]++;
+        
+        return shard;
+    }
+
+    rangeSharding(key, table) {
+        // Range-based sharding (e.g., by date for manufacturing_orders)
+        if (table === 'manufacturing_orders' && key.includes('/')) {
+            const year = key.split('/')[1];
+            const yearNum = parseInt(year) || new Date().getFullYear();
+            return yearNum % this.shardConfig.shardCount;
+        }
+        return this.hashSharding(key);
+    }
+
+    directorySharding(key, table) {
+        // Directory-based sharding (lookup table)
+        // For now, fallback to hash
+        return this.hashSharding(key);
+    }
+
+    simpleHash(str) {
+        let hash = 0;
+        for (let i = 0; i < str.length; i++) {
+            const char = str.charCodeAt(i);
+            hash = ((hash << 5) - hash) + char;
+            hash = hash & hash; // Convert to 32-bit integer
+        }
+        return Math.abs(hash);
+    }
+
+    // =============================================
+    // REGION SELECTION & FAILOVER
+    // =============================================
+    
+    async getBestRegion(operation = 'read') {
+        // Simple region selection based on latency (can be enhanced)
+        const regions = Object.keys(this.supabaseConfig.regions);
+        
+        // For now, prefer primary, but can add latency-based selection
+        for (const region of ['primary', ...regions.filter(r => r !== 'primary')]) {
+            try {
+                const client = this.regionClients[region]?.[operation];
+                if (client) {
+                    // Test connection with a simple query
+                    const startTime = Date.now();
+                    const { error } = await client.from('users').select('count').limit(1).single();
+                    const latency = Date.now() - startTime;
+                    
+                    this.metrics.replication.regionLatency[region] = latency;
+                    
+                    if (!error || error.code === 'PGRST116') { // No rows is OK
+                        return region;
+                    }
+                }
+            } catch (error) {
+                console.warn(`Region ${region} unavailable:`, error.message);
+                this.metrics.replication.failovers++;
+            }
+        }
+        
+        return 'primary'; // Fallback
     }
 
     // Add convenient access to Supabase client
@@ -75,21 +233,20 @@ class AdvancedManufacturingDB {
     // Add convenient manufacturing order methods
     async createManufacturingOrder(orderData) {
         try {
+            // Generate a unique MO number if not provided
+            const moNumber = orderData.mo_number || `MO/${new Date().getFullYear()}/${String(Date.now()).slice(-6)}`;
+            
             const insertData = {
+                mo_number: moNumber,
                 finished_product_id: orderData.finished_product_id || 1,
                 bom_header_id: orderData.bom_header_id || 1,
                 quantity_to_produce: orderData.quantity_to_produce || orderData.quantity || 1,
                 status: orderData.status || 'draft',
-                priority: orderData.priority || 'normal',
-                schedule_date: orderData.schedule_date || new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+                priority: orderData.priority || 'medium',
+                schedule_date: orderData.schedule_date || new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
                 created_by: orderData.created_by || 1,
                 created_at: new Date().toISOString()
             };
-
-            // Only include mo_number if provided
-            if (orderData.mo_number) {
-                insertData.mo_number = orderData.mo_number;
-            }
 
             const { data, error } = await this.getClient('write')
                 .from('manufacturing_orders')
@@ -100,6 +257,9 @@ class AdvancedManufacturingDB {
             if (error) {
                 return { success: false, error: error.message };
             }
+
+            // Invalidate relevant caches
+            await this.cacheDel('dashboard:main');
 
             return { success: true, data };
         } catch (error) {
@@ -217,7 +377,46 @@ class AdvancedManufacturingDB {
         }
     }
 
-    // Get appropriate Supabase client
+    // Get appropriate Supabase client with sharding and region support
+    async getClientAdvanced(operation = 'read', key = null, table = null, region = null) {
+        let selectedShard = 0;
+        let selectedRegion = region || 'primary';
+        
+        // Determine shard if sharding is enabled and key is provided
+        if (this.shardConfig.enabled && key) {
+            selectedShard = this.getShardForKey(key, table);
+            
+            // Use shard-specific client if available
+            if (this.shards && this.shards[selectedShard]) {
+                this.metrics.supabaseRequests[operation]++;
+                return this.shards[selectedShard][operation];
+            }
+        }
+        
+        // Determine best region for the operation
+        if (!region && this.regionClients) {
+            try {
+                selectedRegion = await this.getBestRegion(operation);
+            } catch (error) {
+                selectedRegion = 'primary';
+            }
+        }
+        
+        // Get client from selected region
+        const client = this.regionClients?.[selectedRegion]?.[operation] || this.clients[operation];
+        
+        if (!client) {
+            console.error(`No client available for operation: ${operation}, region: ${selectedRegion}`);
+            // Fallback to primary
+            this.metrics.supabaseRequests[operation]++;
+            return this.clients[operation];
+        }
+        
+        this.metrics.supabaseRequests[operation]++;
+        return client;
+    }
+
+    // Simple client getter (backward compatibility)
     getClient(operation = 'read') {
         const client = operation === 'write' ? this.clients.write : this.clients.read;
         this.metrics.supabaseRequests[operation]++;
@@ -484,20 +683,39 @@ class AdvancedManufacturingDB {
     // 4. WRITE OPERATIONS WITH CACHE INVALIDATION
     // =============================================
 
-    async createManufacturingOrder(orderData, userId) {
+    async createManufacturingOrder(orderData, userId = null) {
         const startTime = Date.now();
         
         try {
-            // Create MO in database
-            const { data: mo, error: moError } = await this.getClient('write')
+            // Generate a unique MO number if not provided
+            const moNumber = orderData.mo_number || `MO/${new Date().getFullYear()}/${String(Date.now()).slice(-6)}`;
+            
+            // Prepare insert data with required fields
+            const insertData = {
+                mo_number: moNumber,
+                finished_product_id: orderData.finished_product_id || 1,
+                bom_header_id: orderData.bom_header_id || 1,
+                quantity_to_produce: orderData.quantity_to_produce || orderData.quantity || 1,
+                status: orderData.status || 'draft',
+                priority: orderData.priority || 'medium',
+                schedule_date: orderData.schedule_date || new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+                created_by: userId || orderData.created_by || 1,
+                created_at: new Date().toISOString()
+            };
+
+            // Use advanced client selection for sharding
+            const client = await this.getClientAdvanced('write', moNumber, 'manufacturing_orders');
+            
+            // Create MO in database (with potential sharding)
+            const { data: mo, error: moError } = await client
                 .from('manufacturing_orders')
-                .insert({
-                    ...orderData,
-                    created_by: userId,
-                    created_at: new Date().toISOString()
-                })
+                .insert(insertData)
                 .select()
                 .single();
+
+            if (moError) {
+                throw moError;
+            }
 
             if (moError) throw moError;
 
@@ -617,8 +835,49 @@ class AdvancedManufacturingDB {
             cacheHitRate: this.metrics.redisOperations.hits > 0 ? 
                 (this.metrics.redisOperations.hits / (this.metrics.redisOperations.hits + this.metrics.redisOperations.misses) * 100).toFixed(2) + '%' : 
                 '0%',
-            redisStatus: this.redis ? 'connected' : 'disconnected'
+            redisStatus: this.redis ? 'connected' : 'disconnected',
+            sharding: {
+                enabled: this.shardConfig.enabled,
+                shardCount: this.shardConfig.shardCount,
+                strategy: this.shardConfig.strategy,
+                distribution: this.metrics.sharding.shardDistribution,
+                crossShardQueries: this.metrics.sharding.crossShardQueries
+            },
+            replication: {
+                regions: Object.keys(this.supabaseConfig.regions).length,
+                failovers: this.metrics.replication.failovers,
+                regionLatency: this.metrics.replication.regionLatency
+            }
         };
+    }
+
+    // Close all connections
+    async close() {
+        try {
+            // Close Redis connection
+            if (this.redis) {
+                await this.redis.quit();
+            }
+            
+            // Close all region clients
+            if (this.regionClients) {
+                for (const region in this.regionClients) {
+                    // Supabase clients don't need explicit closing
+                    this.regionClients[region] = null;
+                }
+            }
+            
+            // Close shard clients
+            if (this.shards) {
+                for (const shard in this.shards) {
+                    this.shards[shard] = null;
+                }
+            }
+            
+            console.log('✅ Database connections closed cleanly');
+        } catch (error) {
+            console.error('❌ Error closing connections:', error.message);
+        }
     }
 
     // =============================================

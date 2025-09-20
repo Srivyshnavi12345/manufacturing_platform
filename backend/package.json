@@ -10,9 +10,6 @@
     "build:services": "concurrently \"cd api-gateway && npm run build\" \"cd manufacturing-service && npm run build\" \"cd production-service && npm run build\" \"cd inventory-service && npm run build\" \"cd analytics-service && npm run build\" \"cd notification-service && npm run build\"",
     "dev": "concurrently \"cd api-gateway && npm run dev\" \"cd manufacturing-service && npm run dev\" \"cd production-service && npm run dev\" \"cd inventory-service && npm run dev\" \"cd analytics-service && npm run dev\" \"cd notification-service && npm run dev\"",
     "start": "concurrently \"cd api-gateway && npm start\" \"cd manufacturing-service && npm start\" \"cd production-service && npm start\" \"cd inventory-service && npm start\" \"cd analytics-service && npm start\" \"cd notification-service && npm start\"",
-    "db:migrate": "cd prisma && npx prisma migrate deploy",
-    "db:generate": "cd prisma && npx prisma generate",
-    "db:seed": "cd prisma && npx prisma db seed",
     "test": "jest --coverage",
     "test:services": "concurrently \"cd api-gateway && npm test\" \"cd manufacturing-service && npm test\" \"cd production-service && npm test\" \"cd inventory-service && npm test\" \"cd analytics-service && npm test\" \"cd notification-service && npm test\"",
     "lint": "eslint . --ext .ts,.js --fix",
@@ -44,13 +41,11 @@
     "typescript": "^5.3.3"
   },
   "dependencies": {
-    "@prisma/client": "^5.9.1",
     "@supabase/supabase-js": "^2.57.4",
     "@types/pg": "^8.15.5",
     "dotenv": "^17.2.2",
     "ioredis": "^5.7.0",
     "pg": "^8.16.3",
-    "prisma": "^5.9.1",
     "redis": "^5.8.2"
   }
 }
