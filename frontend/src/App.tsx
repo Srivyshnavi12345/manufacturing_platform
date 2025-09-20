@@ -6,10 +6,12 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { Layout } from "@/components/Layout";
 import { useAuthStore } from "@/store/authStore";
 
-// Pages
+// Authentication Pages
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import ForgotPassword from "./pages/ForgotPassword";
+
+// Protected App Pages (Manufacturing System)
 import Dashboard from "./pages/Dashboard";
 import ManufacturingOrders from "./pages/ManufacturingOrders";
 import WorkOrders from "./pages/WorkOrders";
@@ -18,14 +20,28 @@ import BOM from "./pages/BOM";
 import StockLedger from "./pages/StockLedger";
 import Reports from "./pages/Reports";
 import Profile from "./pages/Profile";
+
+// Marketing/Landing Pages
+import LandingPage from "./pages/LandingPage"; // Create this
+import Features from "./pages/Features"; // Create this
+import About from "./pages/About"; // Already exists
+import Contact from "./pages/Contact"; // Already exists
+
+// Error Pages
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
 
-// Protected Route Component
+// Protected Route Component for App Pages
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   const { isAuthenticated } = useAuthStore();
   return isAuthenticated ? <>{children}</> : <Navigate to="/login" replace />;
+};
+
+// Public Route Component (redirects authenticated users to dashboard)
+const PublicRoute = ({ children }: { children: React.ReactNode }) => {
+  const { isAuthenticated } = useAuthStore();
+  return !isAuthenticated ? <>{children}</> : <Navigate to="/dashboard" replace />;
 };
 
 const App = () => (
@@ -35,14 +51,36 @@ const App = () => (
       <Sonner />
       <BrowserRouter>
         <Routes>
-          {/* Public Routes */}
-          <Route path="/login" element={<Login />} />
-          <Route path="/signup" element={<Signup />} />
-          <Route path="/forgot-password" element={<ForgotPassword />} />
+          {/* Marketing/Landing Pages (Public) */}
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/features" element={<Features />} />
+          <Route path="/about" element={<About />} />
+          <Route path="/contact" element={<Contact />} />
           
-          {/* Protected Routes */}
-          <Route path="/" element={<ProtectedRoute><Layout /></ProtectedRoute>}>
-            <Route index element={<Navigate to="/dashboard" replace />} />
+          {/* Authentication Routes (Public - redirect if already logged in) */}
+          <Route path="/login" element={
+            <PublicRoute>
+              <Login />
+            </PublicRoute>
+          } />
+          <Route path="/signup" element={
+            <PublicRoute>
+              <Signup />
+            </PublicRoute>
+          } />
+          <Route path="/forgot-password" element={
+            <PublicRoute>
+              <ForgotPassword />
+            </PublicRoute>
+          } />
+          
+          {/* Protected App Routes (Manufacturing System) */}
+          <Route path="/app" element={
+            <ProtectedRoute>
+              <Layout />
+            </ProtectedRoute>
+          }>
+            <Route index element={<Navigate to="/app/dashboard" replace />} />
             <Route path="dashboard" element={<Dashboard />} />
             <Route path="manufacturing-orders" element={<ManufacturingOrders />} />
             <Route path="work-orders" element={<WorkOrders />} />
@@ -52,6 +90,9 @@ const App = () => (
             <Route path="reports" element={<Reports />} />
             <Route path="profile" element={<Profile />} />
           </Route>
+          
+          {/* Legacy redirect for backward compatibility */}
+          <Route path="/dashboard" element={<Navigate to="/app/dashboard" replace />} />
           
           {/* Catch-all route */}
           <Route path="*" element={<NotFound />} />

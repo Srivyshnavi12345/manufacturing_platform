@@ -3,6 +3,7 @@ import { Search, Bell, User, LogOut } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useNavigate } from "react-router-dom";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -13,6 +14,7 @@ import {
 
 export const Navbar: React.FC = () => {
   const { user, logout } = useAuthStore();
+  const navigate = useNavigate();
 
   const getRoleDisplayName = (userType: string) => {
     switch (userType) {
@@ -35,11 +37,11 @@ export const Navbar: React.FC = () => {
           </div>
           <h1 className="text-xl font-bold text-foreground">Manufacturing Hub</h1>
         </div>
-        
+
         <div className="relative w-96">
           <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4" />
-          <Input 
-            placeholder="Search orders, products, work centers..." 
+          <Input
+            placeholder="Search orders, products, work centers..."
             className="pl-10 bg-background border-border focus:ring-primary"
           />
         </div>
@@ -72,7 +74,13 @@ export const Navbar: React.FC = () => {
               Profile Settings
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={logout} className="text-destructive">
+            <DropdownMenuItem
+              onClick={() => {
+                logout();
+                navigate("/");
+              }}
+              className="text-destructive"
+            >
               <LogOut className="mr-2 h-4 w-4" />
               Logout
             </DropdownMenuItem>
