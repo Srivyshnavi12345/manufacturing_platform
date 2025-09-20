@@ -122,19 +122,7 @@ const Login: React.FC = () => {
             </form>
 
             {/* Demo Information */}
-            <div className="mt-6 p-4 bg-muted rounded-lg">
-              <h4 className="text-sm font-medium text-foreground mb-2">Demo Accounts Available:</h4>
-              <div className="text-xs text-muted-foreground space-y-1">
-                <div><strong>Admin:</strong> admin / [password from database]</div>
-                <div><strong>Manager:</strong> manager1 / [password from database]</div>
-                <div><strong>Planner:</strong> planner1 / [password from database]</div>
-                <div><strong>Operator:</strong> operator1 / [password from database]</div>
-                <div><strong>Inventory:</strong> inventory1 / [password from database]</div>
-                <div className="mt-2 text-orange-600">
-                  <strong>Or create a new account using the Sign Up form!</strong>
-                </div>
-              </div>
-            </div>
+            
           </CardContent>
         </Card>
       </div>
