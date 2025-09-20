@@ -119,10 +119,10 @@ const Dashboard: React.FC = () => {
             {getRoleBasedGreeting()}
           </p>
         </div>
-        <Button className="bg-gradient-to-r from-primary to-primary-hover hover:from-primary-hover hover:to-primary">
+        {/* <Button className="bg-gradient-to-r from-primary to-primary-hover hover:from-primary-hover hover:to-primary">
           <Plus className="w-4 h-4 mr-2" />
           New Order
-        </Button>
+        </Button> */}
       </div>
 
       {/* KPI Cards */}

@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Loader2 } from 'lucide-react';
 
 const Signup: React.FC = () => {
-  const { signup, isAuthenticated } = useAuthStore();
+  const { signup, isAuthenticated, user } = useAuthStore();
   const [formData, setFormData] = useState({
     loginId: '',
     email: '',
@@ -22,8 +22,14 @@ const Signup: React.FC = () => {
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  if (isAuthenticated) {
+  // Check if user is authenticated but not a business owner
+  if (isAuthenticated && user?.userType !== 'business_owner') {
     return <Navigate to="/dashboard" replace />;
+  }
+
+  // Check if user is not authenticated
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />;
   }
 
   const handleInputChange = (field: string, value: string) => {
@@ -45,7 +51,6 @@ const Signup: React.FC = () => {
   };
 
   const userTypeOptions = [
-    { value: 'business_owner', label: 'Business Owner' },
     { value: 'manufacturing_manager', label: 'Manufacturing Manager' },
     { value: 'production_planner', label: 'Production Planner' },
     { value: 'operator', label: 'Operator' },
@@ -118,7 +123,7 @@ const Signup: React.FC = () => {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="userType">Role</Label>
+                {/* <Label htmlFor="userType">Role</Label> */}
                 <Select onValueChange={(value) => handleInputChange('userType', value)}>
                   <SelectTrigger className="h-11">
                     <SelectValue placeholder="Select your role" />
@@ -174,7 +179,7 @@ const Signup: React.FC = () => {
                 )}
               </Button>
 
-              <div className="text-center pt-4 border-t border-border">
+              {/* <div className="text-center pt-4 border-t border-border">
                 <p className="text-sm text-muted-foreground">
                   Already have an account?{' '}
                   <Link 
@@ -184,7 +189,7 @@ const Signup: React.FC = () => {
                     Sign In
                   </Link>
                 </p>
-              </div>
+              </div> */}
             </form>
           </CardContent>
         </Card>

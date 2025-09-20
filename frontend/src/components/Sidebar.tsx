@@ -21,6 +21,12 @@ interface NavItem {
 
 const navigationItems: NavItem[] = [
   {
+    name: 'Add User',
+    href: '/signup',
+    icon: FileText,
+    roles: ['business_owner', 'manufacturing_manager', 'production_planner', 'operator', 'inventory_manager']
+  },
+  {
     name: 'Dashboard',
     href: '/dashboard',
     icon: LayoutDashboard,

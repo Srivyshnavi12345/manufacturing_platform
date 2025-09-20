@@ -108,7 +108,7 @@ const Login: React.FC = () => {
                 </Link>
               </div>
 
-              <div className="text-center pt-4 border-t border-border">
+              {/* <div className="text-center pt-4 border-t border-border">
                 <p className="text-sm text-muted-foreground">
                   Don't have an account?{' '}
                   <Link 
@@ -118,7 +118,7 @@ const Login: React.FC = () => {
                     Sign Up
                   </Link>
                 </p>
-              </div>
+              </div> */}
             </form>
 
             {/* Demo Information */}
