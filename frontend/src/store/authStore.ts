@@ -8,38 +8,101 @@ export interface User {
   fullName: string;
   userType: 'business_owner' | 'manufacturing_manager' | 'production_planner' | 'operator' | 'inventory_manager' | 'quality_controller';
   avatar?: string;
+  lastLogin?: string;
+}
+
+interface SessionInfo {
+  activeUsers: number;
+  sessionCreated: string;
 }
 
 interface AuthState {
   user: User | null;
   isAuthenticated: boolean;
   token: string | null;
+  sessionInfo: SessionInfo | null;
   login: (loginId: string, password: string) => Promise<{ success: boolean; error?: string }>;
   signup: (data: { loginId: string; email: string; password: string; confirmPassword: string; fullName: string; userType: string }) => Promise<{ success: boolean; error?: string }>;
-  logout: () => void;
+  logout: () => Promise<void>;
   forgotPassword: (email: string) => Promise<{ success: boolean; error?: string }>;
   verifyOTP: (otp: string) => Promise<{ success: boolean; error?: string }>;
   resetPassword: (email: string, otp: string, newPassword: string) => Promise<{ success: boolean; error?: string }>;
   currentEmail: string | null; // Store email for password reset flow
+  // New session management methods
+  refreshSession: () => Promise<boolean>;
+  hasPermission: (permission: string) => boolean;
+  hasRole: (roles: string[]) => boolean;
+  getDashboardData: () => Promise<any>;
 }
 
-// API Configuration
-const API_BASE_URL = 'http://localhost:3010/api/auth';
+// Role permissions mapping (matches backend)
+const ROLE_PERMISSIONS: Record<string, string[]> = {
+  'business_owner': [
+    'dashboard:view', 'dashboard:analytics', 'manufacturing_orders:create',
+    'manufacturing_orders:read', 'manufacturing_orders:update', 'manufacturing_orders:delete',
+    'work_orders:create', 'work_orders:read', 'work_orders:update', 'work_orders:assign',
+    'inventory:read', 'inventory:update', 'inventory:manage', 'users:read', 'users:manage',
+    'reports:view', 'reports:generate', 'system:configure'
+  ],
+  'manufacturing_manager': [
+    'dashboard:view', 'dashboard:analytics', 'manufacturing_orders:create',
+    'manufacturing_orders:read', 'manufacturing_orders:update', 'work_orders:create',
+    'work_orders:read', 'work_orders:update', 'work_orders:assign', 'inventory:read',
+    'inventory:update', 'reports:view', 'reports:generate', 'quality:read', 'quality:approve'
+  ],
+  'quality_controller': [
+    'dashboard:view', 'manufacturing_orders:read', 'work_orders:read', 'work_orders:update',
+    'quality:read', 'quality:update', 'quality:approve', 'quality:reject', 'reports:view',
+    'inspection:create', 'inspection:read', 'inspection:update'
+  ],
+  'production_planner': [
+    'dashboard:view', 'manufacturing_orders:create', 'manufacturing_orders:read',
+    'manufacturing_orders:update', 'work_orders:read', 'work_orders:update',
+    'work_orders:assign', 'inventory:read', 'reports:view', 'schedule:create', 'schedule:update'
+  ],
+  'inventory_manager': [
+    'dashboard:view', 'manufacturing_orders:read', 'work_orders:read', 'inventory:read',
+    'inventory:update', 'inventory:manage', 'inventory:adjust', 'inventory:transfer',
+    'reports:view', 'procurement:create', 'procurement:read'
+  ],
+  'operator': [
+    'dashboard:view', 'work_orders:read', 'work_orders:update', 'work_orders:mine',
+    'quality:basic', 'time_tracking:create', 'time_tracking:read'
+  ]
+};
 
-// API Helper function
-const apiCall = async (endpoint: string, options: RequestInit = {}) => {
+// API Configuration
+const API_BASE_URL = 'http://localhost:3010/api';
+
+// API Helper function with token management
+const apiCall = async (endpoint: string, options: RequestInit = {}, requiresAuth = false) => {
   try {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      ...options.headers as Record<string, string>,
+    };
+
+    // Add auth token if required
+    if (requiresAuth) {
+      const token = useAuthStore.getState().token;
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+    }
+
     const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-      headers: {
-        'Content-Type': 'application/json',
-        ...options.headers,
-      },
+      headers,
       ...options,
     });
 
     const data = await response.json();
     
     if (!response.ok) {
+      // Handle token expiration
+      if (response.status === 401 && requiresAuth) {
+        useAuthStore.getState().logout();
+        return { success: false, error: 'Session expired. Please login again.' };
+      }
       return { success: false, error: data.message || data.error || 'An error occurred' };
     }
     
@@ -89,15 +152,16 @@ export const useAuthStore = create<AuthState>()(
       isAuthenticated: false,
       token: null,
       currentEmail: null,
+      sessionInfo: null,
 
       login: async (loginId: string, password: string) => {
-        const result = await apiCall('/login', {
+        const result = await apiCall('/auth/login', {
           method: 'POST',
           body: JSON.stringify({ loginId, password }),
         });
 
         if (result.success && result.data) {
-          const { user, token } = result.data.data;
+          const { user, token, sessionInfo } = result.data.data;
           set({ 
             user: {
               id: user.id,
@@ -105,9 +169,11 @@ export const useAuthStore = create<AuthState>()(
               email: user.email,
               fullName: user.fullName,
               userType: user.userType,
+              lastLogin: user.lastLogin,
             }, 
             isAuthenticated: true, 
-            token 
+            token,
+            sessionInfo: sessionInfo || null
           });
           return { success: true };
         }
@@ -136,7 +202,7 @@ export const useAuthStore = create<AuthState>()(
           return { success: false, error: 'Passwords do not match' };
         }
 
-        const result = await apiCall('/register', {
+        const result = await apiCall('/auth/register', {
           method: 'POST',
           body: JSON.stringify({
             loginId: data.loginId,
@@ -172,7 +238,7 @@ export const useAuthStore = create<AuthState>()(
           return { success: false, error: emailError };
         }
 
-        const result = await apiCall('/forgot-password', {
+        const result = await apiCall('/auth/forgot-password', {
           method: 'POST',
           body: JSON.stringify({ email }),
         });
@@ -201,7 +267,7 @@ export const useAuthStore = create<AuthState>()(
           return { success: false, error: passwordError };
         }
 
-        const result = await apiCall('/reset-password', {
+        const result = await apiCall('/auth/reset-password', {
           method: 'POST',
           body: JSON.stringify({
             email,
@@ -217,8 +283,85 @@ export const useAuthStore = create<AuthState>()(
         return result;
       },
 
-      logout: () => {
-        set({ user: null, isAuthenticated: false, token: null, currentEmail: null });
+      logout: async () => {
+        try {
+          // Call logout API to clear session on server
+          await apiCall('/auth/logout', {
+            method: 'POST',
+          }, true);
+        } catch (error) {
+          console.warn('Logout API call failed, clearing local session anyway');
+        }
+        
+        // Clear local state
+        set({ 
+          user: null, 
+          isAuthenticated: false, 
+          token: null, 
+          currentEmail: null,
+          sessionInfo: null
+        });
+      },
+
+      // Session management methods
+      refreshSession: async () => {
+        try {
+          const result = await apiCall('/auth/profile', {
+            method: 'GET',
+          }, true);
+
+          if (result.success && result.data) {
+            const { user } = result.data.data;
+            set({ 
+              user: {
+                id: user.id,
+                loginId: user.email, // Fallback if loginId not available
+                email: user.email,
+                fullName: `${user.firstName} ${user.lastName}`,
+                userType: user.role,
+              }
+            });
+            return true;
+          }
+          return false;
+        } catch (error) {
+          console.error('Session refresh failed:', error);
+          return false;
+        }
+      },
+
+      // Permission checking
+      hasPermission: (permission: string) => {
+        const { user } = get();
+        if (!user) return false;
+        
+        const userPermissions = ROLE_PERMISSIONS[user.userType] || [];
+        return userPermissions.includes(permission);
+      },
+
+      // Role checking
+      hasRole: (roles: string[]) => {
+        const { user } = get();
+        if (!user) return false;
+        
+        return roles.includes(user.userType);
+      },
+
+      // Get role-specific dashboard data
+      getDashboardData: async () => {
+        try {
+          const result = await apiCall('/dashboard', {
+            method: 'GET',
+          }, true);
+
+          if (result.success) {
+            return result.data;
+          }
+          return null;
+        } catch (error) {
+          console.error('Dashboard data fetch failed:', error);
+          return null;
+        }
       },
     }),
     {
@@ -226,7 +369,8 @@ export const useAuthStore = create<AuthState>()(
       partialize: (state) => ({ 
         user: state.user, 
         isAuthenticated: state.isAuthenticated, 
-        token: state.token 
+        token: state.token,
+        sessionInfo: state.sessionInfo
       }),
     }
   )
