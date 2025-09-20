@@ -1,0 +1,1 @@
+# odoo_Manufacturing_paltform
