@@ -1,0 +1,278 @@
+/* Shared Dashboard Styles for All Roles */
+.dashboard-container {
+  min-height: 100vh;
+  background: #ffffff;
+  padding: 20px;
+}
+
+.dashboard-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #ffffff;
+  padding: 20px 30px;
+  border-radius: 12px;
+  margin-bottom: 30px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+  border: 1px solid #e5e7eb;
+}
+
+.dashboard-header h1 {
+  color: #000000;
+  font-size: 1.8rem;
+  margin: 0;
+  font-weight: 600;
+}
+
+.user-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+}
+
+.user-info span {
+  color: #374151;
+  font-size: 0.9rem;
+}
+
+.user-role {
+  color: #702963 !important;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
+.logout-btn {
+  background: linear-gradient(135deg, #1f2937 0%, #374151 100%);
+  color: white;
+  border: none;
+  padding: 8px 16px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.9rem;
+  transition: all 0.3s ease;
+  margin-top: 10px;
+  font-weight: 500;
+}
+
+.logout-btn:hover {
+  background: linear-gradient(135deg, #111827 0%, #1f2937 100%);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+}
+
+.dashboard-content {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 60vh;
+}
+
+.success-card {
+  background: #ffffff;
+  border: 2px solid #059669;
+  border-radius: 20px;
+  padding: 40px;
+  max-width: 600px;
+  width: 100%;
+  text-align: center;
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+  transition: transform 0.3s ease;
+}
+
+.success-card:hover {
+  transform: translateY(-2px);
+}
+
+.success-card h2 {
+  color: #059669;
+  font-size: 2rem;
+  margin-bottom: 20px;
+  font-weight: 700;
+}
+
+.success-card p {
+  color: #374151;
+  font-size: 1.1rem;
+  margin-bottom: 30px;
+}
+
+.user-details {
+  background: rgba(5, 150, 105, 0.1);
+  border: 1px solid #059669;
+  border-radius: 12px;
+  padding: 20px;
+  margin: 20px 0;
+  text-align: left;
+}
+
+.user-details h3 {
+  color: #059669;
+  margin-bottom: 15px;
+  font-size: 1.2rem;
+  font-weight: 600;
+}
+
+.user-details p {
+  color: #000000;
+  margin: 8px 0;
+  font-size: 1rem;
+}
+
+.user-details strong {
+  color: #702963;
+}
+
+.features {
+  background: rgba(112, 41, 99, 0.1);
+  border: 1px solid #702963;
+  border-radius: 12px;
+  padding: 20px;
+  margin: 20px 0;
+  text-align: left;
+}
+
+.features h3 {
+  color: #702963;
+  margin-bottom: 15px;
+  font-size: 1.2rem;
+  font-weight: 600;
+}
+
+.features ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.features li {
+  color: #374151;
+  margin: 8px 0;
+  font-size: 0.9rem;
+  padding-left: 15px;
+  position: relative;
+  line-height: 1.5;
+}
+
+.features li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  width: 6px;
+  height: 6px;
+  background: #702963;
+  border-radius: 50%;
+}
+
+/* Role-specific card variations */
+.worker-card {
+  border-color: #9333ea;
+}
+
+.worker-card h2 {
+  color: #9333ea;
+}
+
+.worker-card .user-details {
+  background: rgba(147, 51, 234, 0.1);
+  border-color: #9333ea;
+}
+
+.worker-card .user-details h3 {
+  color: #9333ea;
+}
+
+.inventory-card {
+  border-color: #6b46c1;
+}
+
+.inventory-card h2 {
+  color: #6b46c1;
+}
+
+.inventory-card .user-details {
+  background: rgba(107, 70, 193, 0.1);
+  border-color: #6b46c1;
+}
+
+.inventory-card .user-details h3 {
+  color: #6b46c1;
+}
+
+.business-card {
+  border-color: #5b21b6;
+}
+
+.business-card h2 {
+  color: #5b21b6;
+}
+
+.business-card .user-details {
+  background: rgba(91, 33, 182, 0.1);
+  border-color: #5b21b6;
+}
+
+.business-card .user-details h3 {
+  color: #5b21b6;
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+  .dashboard-container {
+    padding: 10px;
+  }
+  
+  .dashboard-header {
+    flex-direction: column;
+    text-align: center;
+    gap: 15px;
+    padding: 20px;
+  }
+  
+  .dashboard-header h1 {
+    font-size: 1.5rem;
+  }
+  
+  .user-info {
+    align-items: center;
+  }
+  
+  .success-card {
+    padding: 30px 20px;
+  }
+  
+  .success-card h2 {
+    font-size: 1.5rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .dashboard-header h1 {
+    font-size: 1.2rem;
+  }
+  
+  .success-card {
+    padding: 20px;
+  }
+  
+  .user-details, .features {
+    padding: 15px;
+  }
+}
+
+/* Loading animation for smooth transitions */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.dashboard-content {
+  animation: fadeIn 0.5s ease-out;
+}
