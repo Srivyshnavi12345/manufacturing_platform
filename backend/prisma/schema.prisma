@@ -1,0 +1,371 @@
+// Manufacturing Management System Database Schema
+// Comprehensive schema for production-ready manufacturing ERP system with advanced database features
+
+generator client {
+  provider        = "prisma-client-js"
+  output          = "./generated/client"
+  previewFeatures = ["postgresqlExtensions", "relationJoins", "omitApi"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  directUrl  = env("DIRECT_URL")
+  extensions = [pgcrypto, uuid_ossp, pg_stat_statements]
+}
+
+// =====================================================================
+// USER MANAGEMENT & AUTHENTICATION
+// =====================================================================
+
+enum UserRole {
+  manufacturing_manager
+  shop_floor_operator
+  inventory_manager
+  admin
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  password_hash String
+  role         UserRole
+  work_center_id String? @map("work_center_id")
+  created_at   DateTime @default(now()) @map("created_at")
+  updated_at   DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  work_center             WorkCenter?         @relation(fields: [work_center_id], references: [id])
+  created_manufacturing_orders ManufacturingOrder[] @relation("CreatedBy")
+  assigned_work_orders    WorkOrder[]         @relation("AssignedOperator")
+  time_entries           TimeEntry[]
+  audit_logs             AuditLog[]
+
+  @@map("users")
+}
+
+// =====================================================================
+// PRODUCT MASTER DATA
+// =====================================================================
+
+enum ProductType {
+  raw_material
+  semi_finished
+  finished_good
+}
+
+model Product {
+  id               String      @id @default(uuid())
+  sku              String      @unique
+  name             String
+  description      String?
+  unit_of_measure  String      @map("unit_of_measure")
+  product_type     ProductType @map("product_type")
+  standard_cost    Decimal     @default(0) @map("standard_cost") @db.Decimal(10, 4)
+  created_at       DateTime    @default(now()) @map("created_at")
+  updated_at       DateTime    @updatedAt @map("updated_at")
+
+  // Relations
+  bill_of_materials    BillOfMaterials[]
+  bom_lines           BomLine[]           @relation("ComponentProduct")
+  manufacturing_orders ManufacturingOrder[]
+  stock_moves         StockMove[]
+  stock_quants        StockQuant[]
+
+  @@map("products")
+}
+
+// =====================================================================
+// BILL OF MATERIALS (BOM) - Multi-level Support
+// =====================================================================
+
+model BillOfMaterials {
+  id         String    @id @default(uuid())
+  product_id String    @map("product_id")
+  version    String    @default("1.0")
+  active     Boolean   @default(true)
+  created_at DateTime  @default(now()) @map("created_at")
+  updated_at DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  product             Product             @relation(fields: [product_id], references: [id], onDelete: Cascade)
+  bom_lines           BomLine[]
+  manufacturing_orders ManufacturingOrder[]
+
+  @@unique([product_id, version])
+  @@map("bill_of_materials")
+}
+
+model BomLine {
+  id                   String  @id @default(uuid())
+  bom_id               String  @map("bom_id")
+  component_product_id String  @map("component_product_id")
+  quantity             Decimal @db.Decimal(10, 4)
+  waste_percentage     Decimal @default(0) @map("waste_percentage") @db.Decimal(5, 2)
+  sequence             Int     @default(1)
+
+  // Relations
+  bom               BillOfMaterials @relation(fields: [bom_id], references: [id], onDelete: Cascade)
+  component_product Product         @relation("ComponentProduct", fields: [component_product_id], references: [id])
+
+  @@map("bom_lines")
+}
+
+// =====================================================================
+// WORK CENTERS & OPERATIONS
+// =====================================================================
+
+model WorkCenter {
+  id                   String  @id @default(uuid())
+  name                 String  @unique
+  description          String?
+  capacity_per_hour    Decimal @default(1) @map("capacity_per_hour") @db.Decimal(8, 2)
+  cost_per_hour        Decimal @default(0) @map("cost_per_hour") @db.Decimal(8, 2)
+  efficiency_percentage Decimal @default(100) @map("efficiency_percentage") @db.Decimal(5, 2)
+  location             String?
+  active               Boolean @default(true)
+
+  // Relations
+  operations   Operation[]
+  work_orders  WorkOrder[]
+  users        User[]      // Operators assigned to this work center
+
+  @@map("work_centers")
+}
+
+model Operation {
+  id                   String @id @default(uuid())
+  name                 String
+  work_center_id       String @map("work_center_id")
+  time_cycle_minutes   Int    @default(60) @map("time_cycle_minutes")
+  setup_time_minutes   Int    @default(0) @map("setup_time_minutes")
+  teardown_time_minutes Int   @default(0) @map("teardown_time_minutes")
+
+  // Relations
+  work_center  WorkCenter  @relation(fields: [work_center_id], references: [id])
+  work_orders  WorkOrder[]
+
+  @@map("operations")
+}
+
+// =====================================================================
+// MANUFACTURING ORDERS (Core Production Entity)
+// =====================================================================
+
+enum ManufacturingOrderState {
+  draft
+  confirmed
+  in_progress
+  done
+  cancelled
+}
+
+model ManufacturingOrder {
+  id                  String                   @id @default(uuid())
+  product_id          String                   @map("product_id")
+  quantity_to_produce Decimal                  @map("quantity_to_produce") @db.Decimal(10, 4)
+  state               ManufacturingOrderState  @default(draft)
+  priority            Int                      @default(5) @db.SmallInt
+  planned_start_date  DateTime?                @map("planned_start_date")
+  planned_end_date    DateTime?                @map("planned_end_date")
+  actual_start_date   DateTime?                @map("actual_start_date")
+  actual_end_date     DateTime?                @map("actual_end_date")
+  bom_id              String                   @map("bom_id")
+  created_by          String                   @map("created_by")
+  total_cost          Decimal?                 @map("total_cost") @db.Decimal(12, 4)
+  progress_percentage Decimal?                 @default(0) @map("progress_percentage") @db.Decimal(5, 2)
+  created_at          DateTime                 @default(now()) @map("created_at")
+  updated_at          DateTime                 @updatedAt @map("updated_at")
+
+  // Relations
+  product      Product       @relation(fields: [product_id], references: [id])
+  bom          BillOfMaterials @relation(fields: [bom_id], references: [id])
+  created_by_user User       @relation("CreatedBy", fields: [created_by], references: [id])
+  work_orders  WorkOrder[]
+  stock_moves  StockMove[]
+
+  @@index([state, priority])
+  @@index([created_at])
+  @@map("manufacturing_orders")
+}
+
+// =====================================================================
+// WORK ORDERS (Granular Production Tasks)
+// =====================================================================
+
+enum WorkOrderState {
+  ready
+  in_progress
+  done
+  cancelled
+}
+
+model WorkOrder {
+  id                     String         @id @default(uuid())
+  manufacturing_order_id String         @map("manufacturing_order_id")
+  operation_id           String         @map("operation_id")
+  work_center_id         String         @map("work_center_id")
+  sequence               Int            @default(1)
+  state                  WorkOrderState @default(ready)
+  planned_start          DateTime?      @map("planned_start")
+  planned_end            DateTime?      @map("planned_end")
+  actual_start           DateTime?      @map("actual_start")
+  actual_end             DateTime?      @map("actual_end")
+  assigned_operator_id   String?        @map("assigned_operator_id")
+  estimated_duration     Int?           @map("estimated_duration") // minutes
+  actual_duration        Int?           @map("actual_duration") // minutes
+
+  // Relations
+  manufacturing_order ManufacturingOrder @relation(fields: [manufacturing_order_id], references: [id], onDelete: Cascade)
+  operation          Operation          @relation(fields: [operation_id], references: [id])
+  work_center        WorkCenter         @relation(fields: [work_center_id], references: [id])
+  assigned_operator  User?              @relation("AssignedOperator", fields: [assigned_operator_id], references: [id])
+  time_entries       TimeEntry[]
+  stock_moves        StockMove[]
+
+  @@index([assigned_operator_id, state])
+  @@index([work_center_id, state])
+  @@map("work_orders")
+}
+
+// =====================================================================
+// STOCK MANAGEMENT & INVENTORY
+// =====================================================================
+
+enum LocationType {
+  internal
+  supplier
+  customer
+  inventory
+}
+
+model StockLocation {
+  id            String       @id @default(uuid())
+  name          String       @unique
+  location_type LocationType @map("location_type")
+  active        Boolean      @default(true)
+
+  // Relations
+  stock_moves_from StockMove[] @relation("LocationFrom")
+  stock_moves_to   StockMove[] @relation("LocationTo")
+  stock_quants     StockQuant[]
+
+  @@map("stock_locations")
+}
+
+enum MoveType {
+  consumption
+  production
+  adjustment
+}
+
+enum MoveState {
+  draft
+  done
+  cancelled
+}
+
+model StockMove {
+  id                     String    @id @default(uuid())
+  product_id             String    @map("product_id")
+  quantity               Decimal   @db.Decimal(10, 4)
+  unit_cost              Decimal   @default(0) @map("unit_cost") @db.Decimal(10, 4)
+  location_from_id       String    @map("location_from_id")
+  location_to_id         String    @map("location_to_id")
+  manufacturing_order_id String?   @map("manufacturing_order_id")
+  work_order_id          String?   @map("work_order_id")
+  move_type              MoveType  @map("move_type")
+  state                  MoveState @default(draft)
+  timestamp              DateTime  @default(now())
+
+  // Relations
+  product             Product             @relation(fields: [product_id], references: [id])
+  location_from       StockLocation       @relation("LocationFrom", fields: [location_from_id], references: [id])
+  location_to         StockLocation       @relation("LocationTo", fields: [location_to_id], references: [id])
+  manufacturing_order ManufacturingOrder? @relation(fields: [manufacturing_order_id], references: [id])
+  work_order          WorkOrder?          @relation(fields: [work_order_id], references: [id])
+
+  @@index([product_id, timestamp])
+  @@index([manufacturing_order_id])
+  @@map("stock_moves")
+}
+
+model StockQuant {
+  id                 String  @id @default(uuid())
+  product_id         String  @map("product_id")
+  location_id        String  @map("location_id")
+  quantity_available Decimal @default(0) @map("quantity_available") @db.Decimal(10, 4)
+  quantity_reserved  Decimal @default(0) @map("quantity_reserved") @db.Decimal(10, 4)
+  unit_cost          Decimal @default(0) @map("unit_cost") @db.Decimal(10, 4)
+  lot_id             String? @map("lot_id")
+
+  // Relations
+  product  Product       @relation(fields: [product_id], references: [id])
+  location StockLocation @relation(fields: [location_id], references: [id])
+
+  @@unique([product_id, location_id, lot_id])
+  @@index([product_id, location_id])
+  @@map("stock_quants")
+}
+
+// =====================================================================
+// TIME TRACKING & LABOR COSTING
+// =====================================================================
+
+model TimeEntry {
+  id               String    @id @default(uuid())
+  work_order_id    String    @map("work_order_id")
+  operator_id      String    @map("operator_id")
+  start_time       DateTime  @map("start_time")
+  end_time         DateTime? @map("end_time")
+  duration_minutes Int?      @map("duration_minutes")
+  hourly_rate      Decimal   @map("hourly_rate") @db.Decimal(8, 2)
+  total_cost       Decimal?  @map("total_cost") @db.Decimal(10, 2)
+  notes            String?
+
+  // Relations
+  work_order WorkOrder @relation(fields: [work_order_id], references: [id], onDelete: Cascade)
+  operator   User      @relation(fields: [operator_id], references: [id])
+
+  @@index([work_order_id])
+  @@index([operator_id, start_time])
+  @@map("time_entries")
+}
+
+// =====================================================================
+// AUDIT TRAIL & SYSTEM LOGGING
+// =====================================================================
+
+enum AuditAction {
+  create
+  update
+  delete
+}
+
+model AuditLog {
+  id          String      @id @default(uuid())
+  table_name  String      @map("table_name")
+  record_id   String      @map("record_id")
+  action      AuditAction
+  old_values  Json?       @map("old_values")
+  new_values  Json?       @map("new_values")
+  user_id     String      @map("user_id")
+  timestamp   DateTime    @default(now())
+
+  // Relations
+  user User @relation(fields: [user_id], references: [id])
+
+  @@index([table_name, record_id])
+  @@index([user_id, timestamp])
+  @@map("audit_logs")
+}
+
+// =====================================================================
+// PERFORMANCE OPTIMIZATION INDEXES
+// =====================================================================
+
+// Additional composite indexes for manufacturing queries
+// CREATE INDEX idx_mo_state_priority ON manufacturing_orders(state, priority) WHERE state IN ('confirmed', 'in_progress');
+// CREATE INDEX idx_wo_operator_active ON work_orders(assigned_operator_id, state) WHERE state IN ('ready', 'in_progress');
+// CREATE INDEX idx_stock_product_location ON stock_quants(product_id, location_id) WHERE quantity_available > 0;
+// CREATE INDEX idx_dashboard_metrics ON manufacturing_orders(state, created_at) WHERE created_at >= CURRENT_DATE - INTERVAL '30 days';

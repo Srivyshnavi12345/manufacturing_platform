@@ -1,10 +1,41 @@
-# 🏭 Manufacturing Management System
-## From Order to Output, All in One Flow
+# 🏭 MANUFACTURING MANAGEMENT SYSTEM
+## Enterprise Backend Development - Odoo Hackathon 2025
 
-[![Hackathon](https://img.shields.io/badge/Hackathon-Odoo%20x%20NMIT-blue.svg)](https://github.com/your-username/manufacturing-management-system)
-[![Problem Statement](https://img.shields.io/badge/Problem%20Statement-Manufacturing%20Workflow-orange.svg)]()
+![Node.js](https://img.shields.io/badge/Node.js-20+-green?logo=node.js)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.0+-blue?logo=typescript)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Live-blue?logo=postgresql)
+![Redis](https://img.shields.io/badge/Redis-Live-red?logo=redis)
+![Prisma](https://img.shields.io/badge/Prisma-ORM-darkgreen?logo=prisma)
 
-## 🎯 Problem Statement
+> **Production-ready manufacturing management system solving real-world production challenges with enterprise-grade microservices architecture**
+
+## 🎯 PROJECT OVERVIEW
+
+This comprehensive manufacturing management system addresses the critical challenge of **"From Order to Output, All in One Flow"** by replacing fragmented Excel-based workflows with an integrated, real-time digital platform.
+
+### Core Problem Solved
+- **Fragmented Systems**: Unified manufacturing orders, stock management, and BOMs 
+- **No Production Visibility**: Real-time work order tracking and production monitoring
+- **Manual Dashboard**: Dynamic filtering with live status updates
+- **Poor Integration**: Seamless communication between all manufacturing components
+- **Error-Prone Paperwork**: Automated BOMs, stock ledgers, and reporting
+
+## 🏗️ ARCHITECTURE OVERVIEW
+
+### Microservices Architecture
+```
+Manufacturing Management System
+├─ frontend/                    # React.js Frontend (Port 3000)
+└─ backend/                     # Node.js Microservices Backend
+   ├─ api-gateway/              # Authentication & Routing (Port 3000)
+   ├─ manufacturing-service/    # MO/BOM Management (Port 3002) 
+   ├─ production-service/       # Work Orders & Shop Floor (Port 3003)
+   ├─ inventory-service/        # Stock & Material Planning (Port 3004)
+   ├─ analytics-service/        # KPIs & Dashboard Metrics (Port 3005)
+   ├─ notification-service/     # WebSocket & Real-time Updates (Port 3006)
+   ├─ shared/                   # Common utilities, types, schemas
+   └─ prisma/                   # Database schema & migrations
+```
 
 **Manufacturing businesses today operate in chaos, not clarity.**
 
