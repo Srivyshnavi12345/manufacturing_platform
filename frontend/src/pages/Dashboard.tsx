@@ -2,10 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { useAuthStore } from '@/store/authStore';
 import { useManufacturingStore } from '@/store/manufacturingStore';
 import { KPIWidget } from '@/components/KPIWidget';
-import AdminHub from '@/components/admin/AdminHub';
+import ManagementDashboard from '@/components/ManagementDashboard';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { 
   Package, 
   Clock, 
@@ -13,7 +14,9 @@ import {
   AlertTriangle, 
   TrendingUp,
   Filter,
-  Plus
+  Plus,
+  BarChart3,
+  Settings
 } from 'lucide-react';
 import {
   Table,
@@ -35,6 +38,7 @@ const Dashboard: React.FC = () => {
     fetchWorkCenters
   } = useManufacturingStore();
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [activeTab, setActiveTab] = useState<string>('operations');
 
   // Load data when component mounts
   useEffect(() => {
@@ -153,7 +157,21 @@ const Dashboard: React.FC = () => {
         </Button> */}
       </div>
 
-      {/* KPI Cards */}
+      {/* Dashboard Tabs */}
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+        <TabsList className="grid w-full grid-cols-2">
+          <TabsTrigger value="operations" className="flex items-center gap-2">
+            <Package className="w-4 h-4" />
+            Operations
+          </TabsTrigger>
+          <TabsTrigger value="management" className="flex items-center gap-2">
+            <BarChart3 className="w-4 h-4" />
+            Management Dashboard
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="operations" className="space-y-6">
+          {/* KPI Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
         <KPIWidget
           title="Total Orders"
@@ -191,11 +209,6 @@ const Dashboard: React.FC = () => {
           onClick={() => setStatusFilter('all')}
         />
       </div>
-
-      {/* Business Owner Admin Hub */}
-      {user?.userType === 'business_owner' && (
-        <AdminHub />
-      )}
 
       {/* Manufacturing Orders Table */}
       <Card>
@@ -338,6 +351,12 @@ const Dashboard: React.FC = () => {
           </Card>
         </div>
       )}
+        </TabsContent>
+
+        <TabsContent value="management" className="space-y-6">
+          <ManagementDashboard />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 };
