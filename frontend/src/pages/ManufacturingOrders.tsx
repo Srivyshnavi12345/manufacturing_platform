@@ -1,10 +1,7 @@
-import React, { useState } from 'react';
-import { useManufacturingStore } from '@/store/manufacturingStore';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { 
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -12,18 +9,9 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { 
-  Plus, 
-  Search, 
-  Edit, 
-  Trash2, 
-  Package,
-  Calendar,
-  User,
-  Flag
-} from 'lucide-react';
 import {
   Table,
   TableBody,
@@ -32,6 +20,15 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { ManufacturingOrder, useManufacturingStore } from '@/store/manufacturingStore';
+import {
+  Edit,
+  Package,
+  Plus,
+  Search,
+  Trash2,
+} from 'lucide-react';
+import React, { useState } from 'react';
 import { toast } from 'sonner';
 
 interface MOFormData {
@@ -47,7 +44,7 @@ interface MOFormData {
 }
 
 const ManufacturingOrders: React.FC = () => {
-  const { manufacturingOrders, products, addManufacturingOrder, updateManufacturingOrder, deleteManufacturingOrder } = useManufacturingStore();
+  const store = useManufacturingStore();
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -65,7 +62,7 @@ const ManufacturingOrders: React.FC = () => {
   });
 
   // Filter orders
-  const filteredOrders = manufacturingOrders.filter(order => {
+  const filteredOrders = store.manufacturingOrders.filter(order => {
     const matchesSearch = order.moNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
                          order.finishedProductName.toLowerCase().includes(searchTerm.toLowerCase()) ||
                          order.assignee.toLowerCase().includes(searchTerm.toLowerCase());
@@ -74,25 +71,28 @@ const ManufacturingOrders: React.FC = () => {
   });
 
   const handleInputChange = (field: keyof MOFormData, value: string | number) => {
-    setFormData(prev => ({ ...prev, [field]: value }));
-    
-    // Auto-fill product name when product is selected
     if (field === 'finishedProductId') {
-      const product = products.find(p => p.id === value);
+      const product = store.products.find(p => p.id === value);
       if (product) {
-        setFormData(prev => ({ ...prev, finishedProductName: product.productName }));
+        setFormData(prev => ({
+          ...prev,
+          finishedProductId: product.id,
+          finishedProductName: product.productName
+        }));
+        return;
       }
     }
+    setFormData(prev => ({ ...prev, [field]: value }));
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     
     if (editingOrder) {
-      updateManufacturingOrder(editingOrder, formData);
+      store.updateManufacturingOrder(editingOrder, formData);
       toast.success('Manufacturing order updated successfully');
     } else {
-      addManufacturingOrder(formData);
+      store.addManufacturingOrder(formData);
       toast.success('Manufacturing order created successfully');
     }
     
@@ -115,7 +115,20 @@ const ManufacturingOrders: React.FC = () => {
     setIsDialogOpen(false);
   };
 
-  const handleEdit = (order: any) => {
+  const canEditOrder = (status: ManufacturingOrder['status']) => {
+    return status !== 'done';
+  };
+
+  const canDeleteOrder = (status: ManufacturingOrder['status']) => {
+    return status === 'draft' || status === 'in_progress' || status === 'cancelled';
+  };
+
+  const handleEdit = (order: ManufacturingOrder) => {
+    if (!canEditOrder(order.status)) {
+      toast.error(`Cannot edit order ${order.moNumber} because it is in ${order.status} status`);
+      return;
+    }
+
     setFormData({
       finishedProductId: order.finishedProductId,
       finishedProductName: order.finishedProductName,
@@ -131,9 +144,14 @@ const ManufacturingOrders: React.FC = () => {
     setIsDialogOpen(true);
   };
 
-  const handleDelete = (id: string) => {
+  const handleDelete = (order: ManufacturingOrder) => {
+    if (order.status === 'done' || order.status === 'confirmed') {
+      toast.error(`Cannot delete order ${order.moNumber} because it is in ${order.status} status`);
+      return;
+    }
+
     if (confirm('Are you sure you want to delete this manufacturing order?')) {
-      deleteManufacturingOrder(id);
+      store.deleteManufacturingOrder(order.id);
       toast.success('Manufacturing order deleted successfully');
     }
   };
@@ -148,12 +166,7 @@ const ManufacturingOrders: React.FC = () => {
     };
 
     const config = statusConfig[status as keyof typeof statusConfig] || statusConfig.draft;
-    
-    return (
-      <Badge className={config.className}>
-        {config.label}
-      </Badge>
-    );
+    return <Badge className={config.className}>{config.label}</Badge>;
   };
 
   const getPriorityBadge = (priority: string) => {
@@ -165,12 +178,7 @@ const ManufacturingOrders: React.FC = () => {
     };
 
     const config = priorityConfig[priority as keyof typeof priorityConfig] || priorityConfig.medium;
-    
-    return (
-      <Badge className={config.className}>
-        {config.label}
-      </Badge>
-    );
+    return <Badge className={config.className}>{config.label}</Badge>;
   };
 
   return (
@@ -203,12 +211,15 @@ const ManufacturingOrders: React.FC = () => {
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="product">Product</Label>
-                  <Select onValueChange={(value) => handleInputChange('finishedProductId', value)}>
+                  <Select
+                    value={formData.finishedProductId}
+                    onValueChange={(value) => handleInputChange('finishedProductId', value)}
+                  >
                     <SelectTrigger>
                       <SelectValue placeholder="Select product" />
                     </SelectTrigger>
                     <SelectContent>
-                      {products.filter(p => p.canBeManufactured).map((product) => (
+                      {store.products.filter(p => p.canBeManufactured).map((product) => (
                         <SelectItem key={product.id} value={product.id}>
                           {product.productName} ({product.productCode})
                         </SelectItem>
@@ -235,7 +246,18 @@ const ManufacturingOrders: React.FC = () => {
                     id="scheduleDate"
                     type="date"
                     value={formData.scheduleDate}
-                    onChange={(e) => handleInputChange('scheduleDate', e.target.value)}
+                    min={new Date().toISOString().split('T')[0]}
+                    onChange={(e) => {
+                      const selectedDate = new Date(e.target.value);
+                      const today = new Date();
+                      today.setHours(0, 0, 0, 0);
+                      
+                      if (selectedDate < today) {
+                        toast.error("Cannot select past dates");
+                        return;
+                      }
+                      handleInputChange('scheduleDate', e.target.value);
+                    }}
                     required
                   />
                 </div>
@@ -253,7 +275,10 @@ const ManufacturingOrders: React.FC = () => {
 
                 <div className="space-y-2">
                   <Label htmlFor="status">Status</Label>
-                  <Select onValueChange={(value) => handleInputChange('status', value)}>
+                  <Select 
+                    onValueChange={(value) => handleInputChange('status', value)}
+                    value={formData.status}
+                  >
                     <SelectTrigger>
                       <SelectValue placeholder="Select status" />
                     </SelectTrigger>
@@ -269,7 +294,10 @@ const ManufacturingOrders: React.FC = () => {
 
                 <div className="space-y-2">
                   <Label htmlFor="priority">Priority</Label>
-                  <Select onValueChange={(value) => handleInputChange('priority', value)}>
+                  <Select
+                    value={formData.priority}
+                    onValueChange={(value) => handleInputChange('priority', value)}
+                  >
                     <SelectTrigger>
                       <SelectValue placeholder="Select priority" />
                     </SelectTrigger>
@@ -365,21 +393,40 @@ const ManufacturingOrders: React.FC = () => {
                       <TableCell>{order.assignee}</TableCell>
                       <TableCell>
                         <div className="flex gap-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleEdit(order)}
-                          >
-                            <Edit className="w-4 h-4" />
-                          </Button>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleDelete(order.id)}
-                            className="text-destructive hover:text-destructive"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </Button>
+                          <div className="relative group">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleEdit(order)}
+                              className={`${!canEditOrder(order.status) ? 'opacity-50 cursor-not-allowed' : ''}`}
+                              disabled={!canEditOrder(order.status)}
+                            >
+                              <Edit className="w-4 h-4" />
+                            </Button>
+                            {!canEditOrder(order.status) && (
+                              <div className="hidden group-hover:block absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 bg-black text-white text-xs rounded whitespace-nowrap">
+                                Cannot edit completed orders
+                              </div>
+                            )}
+                          </div>
+                          <div className="relative group">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleDelete(order)}
+                              className={`text-destructive hover:text-destructive ${
+                                !canDeleteOrder(order.status) ? 'opacity-50 cursor-not-allowed' : ''
+                              }`}
+                              disabled={!canDeleteOrder(order.status)}
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </Button>
+                            {!canDeleteOrder(order.status) && (
+                              <div className="hidden group-hover:block absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 bg-black text-white text-xs rounded whitespace-nowrap">
+                                Cannot delete orders in {order.status} status
+                              </div>
+                            )}
+                          </div>
                         </div>
                       </TableCell>
                     </TableRow>

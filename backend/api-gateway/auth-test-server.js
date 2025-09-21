@@ -47,7 +47,7 @@ let otpTokens = []; // Store OTP codes with expiration
 
 // Middleware
 app.use(cors({
-  origin: ['http://localhost:3000', 'http://localhost:5173', 'http://localhost:4173', 'http://localhost:8080'],
+  origin: ['http://localhost:3000', 'http://localhost:5173', 'http://localhost:4173', 'http://localhost:8080','http://localhost:8081'],
   credentials: true
 }));
 app.use(express.json());

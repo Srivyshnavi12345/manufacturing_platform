@@ -1,9 +1,9 @@
 import { z } from 'zod';
 import { 
-  UserRoleEnum, 
+  UserRole, 
   ProductType, 
-  ManufacturingOrderStateEnum, 
-  WorkOrderStateEnum, 
+  ManufacturingOrderState, 
+  WorkOrderState, 
   LocationType, 
   MoveType, 
   MoveState 
@@ -14,7 +14,7 @@ export const userSchema = z.object({
   id: z.string().uuid(),
   email: z.string().email(),
   password_hash: z.string(),
-  role: z.nativeEnum(UserRoleEnum),
+  role: z.nativeEnum(UserRole),
   work_center_id: z.string().uuid().optional(),
   created_at: z.date(),
   updated_at: z.date()
@@ -23,7 +23,7 @@ export const userSchema = z.object({
 export const createUserSchema = z.object({
   email: z.string().email(),
   password: z.string().min(8).max(128),
-  role: z.nativeEnum(UserRoleEnum),
+  role: z.nativeEnum(UserRole),
   work_center_id: z.string().uuid().optional()
 });
 
@@ -259,7 +259,7 @@ export const paginatedResponseSchema = z.object({
 export const jwtPayloadSchema = z.object({
   user_id: z.string().uuid(),
   email: z.string().email(),
-  role: z.nativeEnum(UserRoleEnum),
+  role: z.nativeEnum(UserRole),
   permissions: z.array(z.string()),
   work_center_id: z.string().uuid().optional(),
   iat: z.number(),

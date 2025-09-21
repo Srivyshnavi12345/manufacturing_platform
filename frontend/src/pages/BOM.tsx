@@ -23,8 +23,6 @@ import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
 import { 
   List, 
-  Package, 
-  Hash,
   Edit,
   Plus,
   Trash2,
@@ -65,11 +63,6 @@ interface BOMForm {
   lines: BOMLineForm[];
 }
 
-// Type for the data sent to create/update endpoints
-interface BOMData extends Omit<BOM, 'id' | 'productName'> {
-  lines: Omit<BOMLine, 'id'>[];
-}
-
 const initialBOMForm: BOMForm = {
   productId: '',
   lines: []
@@ -77,43 +70,40 @@ const initialBOMForm: BOMForm = {
 
 const BOM: React.FC = () => {
   const { boms, products, createBOM, updateBOM } = useManufacturingStore();
-  const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [editingBOM, setEditingBOM] = useState<string | null>(null);
+  const [activeDialog, setActiveDialog] = useState<"new" | string | null>(null);
   const [formData, setFormData] = useState<BOMForm>(initialBOMForm);
   const [error, setError] = useState<string | null>(null);
 
   const getProductName = (productId: string) => {
-    const product = products.find(p => p.id === productId);
-    return product ? product.productName : 'Unknown Product';
+    return products.find(p => p.id === productId)?.productName || 'Unknown Product';
+  };
+
+  const getProductCode = (productId: string) => {
+    return products.find(p => p.id === productId)?.productCode || '-';
   };
 
   const resetForm = () => {
     setFormData(initialBOMForm);
-    setEditingBOM(null);
-    setIsDialogOpen(false);
+    setActiveDialog(null);
     setError(null);
   };
 
   const handleAddBOM = () => {
     resetForm();
-    setIsDialogOpen(true);
+    setActiveDialog("new");
   };
 
-  const handleEditBOM = (e: React.MouseEvent, bom: any) => {
-    e.preventDefault(); // Prevent button click from bubbling
-    e.stopPropagation(); // Prevent dialog trigger
-    
-    // Deep clone the BOM data to avoid reference issues
+  const handleEditBOM = (bom: BOM) => {
     setFormData({
       productId: bom.productId,
-      lines: bom.lines.map((line: any) => ({
+      lines: bom.lines.map((line) => ({
+        id: line.id,
         productId: line.productId,
         quantity: Number(line.quantity),
-        unit: line.unit || 'pcs' // Provide default unit if missing
+        unit: line.unit || 'pcs'
       }))
     });
-    setEditingBOM(bom.id);
-    setIsDialogOpen(true);
+    setActiveDialog(bom.id);
   };
 
   const handleAddLine = () => {
@@ -162,24 +152,25 @@ const BOM: React.FC = () => {
         return;
       }
 
-      // Transform form data to match required types
-      if (editingBOM) {
-        const updateData: Omit<BOM, 'id' | 'productName'> = {
+      if (activeDialog && activeDialog !== "new") {
+        // Update existing BOM
+        const updateData = {
           productId: formData.productId,
           lines: formData.lines.map(line => ({
-            id: line.id || '', // Must provide an ID for existing lines
+            id: line.id ?? crypto.randomUUID(),
             productId: line.productId,
             quantity: Number(line.quantity),
             unit: line.unit
           }))
         };
-        await updateBOM(editingBOM, updateData);
+        await updateBOM(activeDialog, updateData);
         toast.success('BOM updated successfully');
       } else {
-        const createData: Omit<BOM, 'id' | 'productName'> = {
+        // Create new BOM
+        const createData = {
           productId: formData.productId,
           lines: formData.lines.map(line => ({
-            id: crypto.randomUUID(), // Generate new IDs for new lines
+            id: crypto.randomUUID(),
             productId: line.productId,
             quantity: Number(line.quantity),
             unit: line.unit
@@ -196,11 +187,6 @@ const BOM: React.FC = () => {
     }
   };
 
-  const getProductCode = (productId: string) => {
-    const product = products.find(p => p.id === productId);
-    return product ? product.productCode : '-';
-  };
-
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -209,14 +195,7 @@ const BOM: React.FC = () => {
           <h1 className="text-3xl font-bold text-foreground">Bill of Materials</h1>
           <p className="text-muted-foreground mt-1">Manage product components and assembly instructions</p>
         </div>
-        <Dialog open={isDialogOpen && !editingBOM} onOpenChange={(open) => {
-          if (!open) {
-            resetForm();
-          } else if (!editingBOM) {
-            setFormData(initialBOMForm);
-          }
-          setIsDialogOpen(open);
-        }}>
+        <Dialog open={activeDialog === "new"} onOpenChange={(open) => !open && resetForm()}>
           <DialogTrigger asChild>
             <Button 
               className="bg-gradient-to-r from-primary to-primary-hover hover:from-primary-hover hover:to-primary"
@@ -340,7 +319,7 @@ const BOM: React.FC = () => {
                   Cancel
                 </Button>
                 <Button type="submit">
-                  {editingBOM ? 'Update BOM' : 'Create BOM'}
+                  Create BOM
                 </Button>
               </div>
             </form>
@@ -370,19 +349,12 @@ const BOM: React.FC = () => {
                     </p>
                   </div>
                 </div>
-                <Dialog 
-                  open={isDialogOpen && editingBOM === bom.id} 
-                  onOpenChange={(open) => {
-                    if (!open) {
-                      resetForm();
-                    }
-                    setIsDialogOpen(open);
-                  }}>
+                <Dialog open={activeDialog === bom.id} onOpenChange={(open) => !open && resetForm()}>
                   <DialogTrigger asChild>
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={(e) => handleEditBOM(e, bom)}
+                      onClick={() => handleEditBOM(bom)}
                     >
                       <Edit className="w-4 h-4 mr-2" />
                       Edit BOM
@@ -569,7 +541,7 @@ const BOM: React.FC = () => {
             <p className="text-muted-foreground mb-4">
               Start by creating your first Bill of Materials to define product components.
             </p>
-            <Button>
+            <Button onClick={handleAddBOM}>
               <Plus className="w-4 h-4 mr-2" />
               Create First BOM
             </Button>

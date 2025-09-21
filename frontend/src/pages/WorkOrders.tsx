@@ -22,6 +22,18 @@ import {
 } from '@/components/ui/table';
 import { toast } from 'sonner';
 
+interface User {
+  id: string;
+  name: string;
+  role: 'operator';
+}
+
+const currentUser: User = {
+  id: 'u123', // replace with auth user ID
+  name: 'Alice', // replace with auth username
+  role: 'operator', // or 'manufacturer'
+};
+
 const WorkOrders: React.FC = () => {
   const { workOrders, updateWorkOrderStatus } = useManufacturingStore();
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -31,16 +43,20 @@ const WorkOrders: React.FC = () => {
     ? workOrders 
     : workOrders.filter(wo => wo.status === statusFilter);
 
-  const handleStatusUpdate = (id: string, newStatus: 'pending' | 'in_progress' | 'done' | 'cancelled') => {
+  const handleStatusUpdate = (
+    id: string,
+    newStatus: 'pending' | 'in_progress' | 'paused' | 'done' | 'cancelled'
+  ) => {
     updateWorkOrderStatus(id, newStatus);
-    
-    const statusMessages = {
+
+    const statusMessages: Record<string, string> = {
       pending: 'Work order set to pending',
       in_progress: 'Work order started',
+      paused: 'Work order paused',
       done: 'Work order completed',
       cancelled: 'Work order cancelled'
     };
-    
+
     toast.success(statusMessages[newStatus]);
   };
 
@@ -48,17 +64,14 @@ const WorkOrders: React.FC = () => {
     const statusConfig = {
       pending: { className: 'bg-secondary text-secondary-foreground', label: 'Pending' },
       in_progress: { className: 'bg-warning text-warning-foreground', label: 'In Progress' },
+      paused: { className: 'bg-muted text-muted-foreground', label: 'Paused' },
       done: { className: 'bg-success text-success-foreground', label: 'Completed' },
       cancelled: { className: 'bg-destructive text-destructive-foreground', label: 'Cancelled' }
     };
 
     const config = statusConfig[status as keyof typeof statusConfig] || statusConfig.pending;
-    
-    return (
-      <Badge className={config.className}>
-        {config.label}
-      </Badge>
-    );
+
+    return <Badge className={config.className}>{config.label}</Badge>;
   };
 
   const formatDuration = (minutes?: number) => {
@@ -68,13 +81,18 @@ const WorkOrders: React.FC = () => {
     return hours > 0 ? `${hours}h ${mins}m` : `${mins}m`;
   };
 
-  const getActionButtons = (workOrder: any) => {
-    switch (workOrder.status) {
+  const getActionButtons = (wo: any) => {
+    // Only operators assigned to this work order can act
+    if (currentUser.role !== 'operator') {
+      return <span className="text-gray-500 text-sm">No actions</span>;
+    }
+
+    switch (wo.status) {
       case 'pending':
         return (
           <Button
             size="sm"
-            onClick={() => handleStatusUpdate(workOrder.id, 'in_progress')}
+            onClick={() => handleStatusUpdate(wo.id, 'in_progress')}
             className="bg-warning text-warning-foreground hover:bg-warning/90"
           >
             <Play className="w-4 h-4 mr-1" />
@@ -87,20 +105,31 @@ const WorkOrders: React.FC = () => {
             <Button
               size="sm"
               variant="outline"
-              onClick={() => handleStatusUpdate(workOrder.id, 'pending')}
+              onClick={() => handleStatusUpdate(wo.id, 'paused')}
             >
               <Pause className="w-4 h-4 mr-1" />
               Pause
             </Button>
             <Button
               size="sm"
-              onClick={() => handleStatusUpdate(workOrder.id, 'done')}
+              onClick={() => handleStatusUpdate(wo.id, 'done')}
               className="bg-success text-success-foreground hover:bg-success/90"
             >
               <CheckCircle className="w-4 h-4 mr-1" />
               Complete
             </Button>
           </div>
+        );
+      case 'paused':
+        return (
+          <Button
+            size="sm"
+            onClick={() => handleStatusUpdate(wo.id, 'in_progress')}
+            className="bg-warning text-warning-foreground hover:bg-warning/90"
+          >
+            <Play className="w-4 h-4 mr-1" />
+            Resume
+          </Button>
         );
       case 'done':
         return (
@@ -114,7 +143,7 @@ const WorkOrders: React.FC = () => {
     }
   };
 
-  // Calculate summary stats
+  // Summary stats
   const totalWorkOrders = workOrders.length;
   const pendingOrders = workOrders.filter(wo => wo.status === 'pending').length;
   const inProgressOrders = workOrders.filter(wo => wo.status === 'in_progress').length;
@@ -133,50 +162,39 @@ const WorkOrders: React.FC = () => {
       {/* Summary Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
         <Card className="cursor-pointer transition-all hover:scale-105" onClick={() => setStatusFilter('all')}>
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-muted-foreground">Total Work Orders</p>
-                <p className="text-3xl font-bold text-primary">{totalWorkOrders}</p>
-              </div>
-              <Wrench className="w-8 h-8 text-primary" />
+          <CardContent className="p-6 flex justify-between items-center">
+            <div>
+              <p className="text-sm font-medium text-muted-foreground">Total Work Orders</p>
+              <p className="text-3xl font-bold text-primary">{totalWorkOrders}</p>
             </div>
+            <Wrench className="w-8 h-8 text-primary" />
           </CardContent>
         </Card>
-
         <Card className="cursor-pointer transition-all hover:scale-105" onClick={() => setStatusFilter('pending')}>
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-muted-foreground">Pending</p>
-                <p className="text-3xl font-bold text-secondary-foreground">{pendingOrders}</p>
-              </div>
-              <Clock className="w-8 h-8 text-secondary-foreground" />
+          <CardContent className="p-6 flex justify-between items-center">
+            <div>
+              <p className="text-sm font-medium text-muted-foreground">Pending</p>
+              <p className="text-3xl font-bold text-secondary-foreground">{pendingOrders}</p>
             </div>
+            <Clock className="w-8 h-8 text-secondary-foreground" />
           </CardContent>
         </Card>
-
         <Card className="cursor-pointer transition-all hover:scale-105" onClick={() => setStatusFilter('in_progress')}>
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-muted-foreground">In Progress</p>
-                <p className="text-3xl font-bold text-warning">{inProgressOrders}</p>
-              </div>
-              <Play className="w-8 h-8 text-warning" />
+          <CardContent className="p-6 flex justify-between items-center">
+            <div>
+              <p className="text-sm font-medium text-muted-foreground">In Progress</p>
+              <p className="text-3xl font-bold text-warning">{inProgressOrders}</p>
             </div>
+            <Play className="w-8 h-8 text-warning" />
           </CardContent>
         </Card>
-
         <Card className="cursor-pointer transition-all hover:scale-105" onClick={() => setStatusFilter('done')}>
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-muted-foreground">Completed</p>
-                <p className="text-3xl font-bold text-success">{completedOrders}</p>
-              </div>
-              <CheckCircle className="w-8 h-8 text-success" />
+          <CardContent className="p-6 flex justify-between items-center">
+            <div>
+              <p className="text-sm font-medium text-muted-foreground">Completed</p>
+              <p className="text-3xl font-bold text-success">{completedOrders}</p>
             </div>
+            <CheckCircle className="w-8 h-8 text-success" />
           </CardContent>
         </Card>
       </div>
@@ -240,39 +258,31 @@ const WorkOrders: React.FC = () => {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  filteredWorkOrders.map((workOrder) => (
-                    <TableRow key={workOrder.id} className="hover:bg-muted/50">
-                      <TableCell className="font-medium">{workOrder.woNumber}</TableCell>
-                      <TableCell>{workOrder.operationName}</TableCell>
-                      <TableCell>{workOrder.workCenterName}</TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          <User className="w-4 h-4 text-muted-foreground" />
-                          {workOrder.assignedTo}
-                        </div>
+                  filteredWorkOrders.map((wo) => (
+                    <TableRow key={wo.id} className="hover:bg-muted/50">
+                      <TableCell className="font-medium">{wo.woNumber}</TableCell>
+                      <TableCell>{wo.operationName}</TableCell>
+                      <TableCell>{wo.workCenterName}</TableCell>
+                      <TableCell className="flex items-center gap-2">
+                        <User className="w-4 h-4 text-muted-foreground" />
+                        {wo.assignedTo}
                       </TableCell>
-                      <TableCell>{getStatusBadge(workOrder.status)}</TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          <Timer className="w-4 h-4 text-muted-foreground" />
-                          {formatDuration(workOrder.plannedDurationMinutes)}
-                        </div>
+                      <TableCell>{getStatusBadge(wo.status)}</TableCell>
+                      <TableCell className="flex items-center gap-2">
+                        <Timer className="w-4 h-4 text-muted-foreground" />
+                        {formatDuration(wo.plannedDurationMinutes)}
                       </TableCell>
                       <TableCell>
-                        {workOrder.actualDurationMinutes ? (
+                        {wo.actualDurationMinutes ? (
                           <div className="flex items-center gap-2">
                             <Timer className="w-4 h-4 text-success" />
-                            <span className="text-success">
-                              {formatDuration(workOrder.actualDurationMinutes)}
-                            </span>
+                            <span className="text-success">{formatDuration(wo.actualDurationMinutes)}</span>
                           </div>
                         ) : (
                           <span className="text-muted-foreground">-</span>
                         )}
                       </TableCell>
-                      <TableCell>
-                        {getActionButtons(workOrder)}
-                      </TableCell>
+                      <TableCell>{getActionButtons(wo)}</TableCell>
                     </TableRow>
                   ))
                 )}

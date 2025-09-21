@@ -1,27 +1,14 @@
-import React, { useState } from 'react';
-import { useManufacturingStore } from '@/store/manufacturingStore';
-import { useAuthStore } from '@/store/authStore';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import * as XLSX from 'xlsx';
+import { useAuthStore } from '@/store/authStore';
+import { useManufacturingStore } from '@/store/manufacturingStore';
 import { jsPDF } from 'jspdf';
-// import { UserConfig } from 'jspdf-autotable';
+import React, { useState } from 'react';
+import * as XLSX from 'xlsx';
 // @ts-ignore
-import autoTable from 'jspdf-autotable';
-import { 
-  BarChart3, 
-  Download, 
-  Calendar,
-  TrendingUp,
-  Clock,
-  Package,
-  CheckCircle,
-  FileText,
-  PieChart
-} from 'lucide-react';
 import {
   Table,
   TableBody,
@@ -30,6 +17,18 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import autoTable from 'jspdf-autotable';
+import {
+  BarChart3,
+  Calendar,
+  CheckCircle,
+  Clock,
+  Download,
+  FileText,
+  Package,
+  PieChart,
+  TrendingUp
+} from 'lucide-react';
 import { toast } from 'sonner';
 
 const Reports: React.FC = () => {
