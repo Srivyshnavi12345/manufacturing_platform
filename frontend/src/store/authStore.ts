@@ -87,6 +87,19 @@ const MOCK_USERS = [
   }
 ];
 
+// Utility function to validate JWT token format
+const isValidJWTFormat = (token: string): boolean => {
+  if (!token || typeof token !== 'string') return false;
+  if (token === 'mock-jwt-token') return false;
+  
+  // JWT tokens have 3 parts separated by dots
+  const parts = token.split('.');
+  if (parts.length !== 3) return false;
+  
+  // Each part should be base64-like (not empty)
+  return parts.every(part => part.length > 0);
+};
+
 // Role permissions mapping
 const ROLE_PERMISSIONS: Record<string, string[]> = {
   'business_owner': [
@@ -115,52 +128,96 @@ export const useAuthStore = create<AuthState>()(
             sessionInfo: null 
           });
 
-          // Find matching mock user
-          const mockUser = MOCK_USERS.find(u => 
-            (u.loginId === loginId || u.email === loginId) && u.password === password
-          );
+          // Make real API call to backend
+          const response = await fetch('http://localhost:3010/api/auth/login', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              loginId,
+              password
+            }),
+            credentials: 'include'
+          });
 
-          if (mockUser) {
-            // Type assertion to ensure userType matches the expected union type
-            const userType = mockUser.userType as User['userType'];
+          const data = await response.json();
+
+          if (response.ok && data.success) {
+            // Extract user info and token from API response
+            const { user, token } = data.data;
+            
+            // Validate token format before storing
+            if (!isValidJWTFormat(token)) {
+              console.error('🚨 Invalid JWT token received from server:', token);
+              return { success: false, error: 'Invalid token format received' };
+            }
             
             set({ 
               user: {
-                id: mockUser.id,
-                loginId: mockUser.loginId,
-                email: mockUser.email,
-                fullName: mockUser.fullName,
-                userType,
-                lastLogin: mockUser.lastLogin,
+                id: user.id,
+                loginId: user.loginId || user.email,
+                email: user.email,
+                fullName: user.fullName,
+                userType: user.userType,
+                lastLogin: user.lastLogin,
               }, 
               isAuthenticated: true, 
-              token: 'mock-jwt-token',
+              token: token,
               sessionInfo: {
-                activeUsers: MOCK_USERS.length,
+                activeUsers: 1,
                 sessionCreated: new Date().toISOString()
               }
             });
             return { success: true };
+          } else {
+            return { success: false, error: data.message || 'Login failed' };
           }
-          return { success: false, error: 'Invalid credentials' };
         } catch (error) {
           console.error('Login error:', error);
-          return { success: false, error: 'An error occurred during login' };
+          return { success: false, error: 'Network error occurred during login' };
         }
       },
 
       logout: async () => {
-        set({ 
-          user: null, 
-          isAuthenticated: false, 
-          token: null, 
-          currentEmail: null,
-          sessionInfo: null
-        });
+        try {
+          const state = get();
+          if (state.token) {
+            // Make real API call to logout
+            await fetch('http://localhost:3010/api/auth/logout', {
+              method: 'POST',
+              headers: {
+                'Authorization': `Bearer ${state.token}`,
+                'Content-Type': 'application/json',
+              },
+              credentials: 'include'
+            });
+          }
+        } catch (error) {
+          console.error('Logout API error:', error);
+          // Continue with local logout even if API call fails
+        } finally {
+          // Always clear local state
+          set({ 
+            user: null, 
+            isAuthenticated: false, 
+            token: null, 
+            currentEmail: null,
+            sessionInfo: null
+          });
+        }
       },
 
       refreshSession: async () => {
         const state = get();
+        
+        // Check if current token is valid format
+        if (state.token && !isValidJWTFormat(state.token)) {
+          console.log('🧹 Invalid token detected, clearing session');
+          await get().logout();
+          return false;
+        }
+        
         if (state.sessionInfo && state.user) {
           const sessionTime = new Date(state.sessionInfo.sessionCreated).getTime();
           const now = new Date().getTime();
@@ -196,6 +253,18 @@ export const useAuthStore = create<AuthState>()(
         sessionInfo: state.sessionInfo
       }),
       onRehydrateStorage: () => (state) => {
+        // Clear invalid/mock tokens
+        if (state?.token && (
+          state.token === 'mock-jwt-token' || 
+          !state.token.includes('.') ||  // JWT tokens have dots
+          state.token.length < 20  // JWT tokens are longer
+        )) {
+          console.log('🧹 Clearing invalid/mock token from storage');
+          useAuthStore.getState().logout();
+          return;
+        }
+
+        // Check session expiry
         if (state?.sessionInfo?.sessionCreated) {
           const sessionTime = new Date(state.sessionInfo.sessionCreated).getTime();
           const now = new Date().getTime();
