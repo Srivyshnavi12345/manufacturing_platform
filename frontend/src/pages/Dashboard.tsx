@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuthStore } from '@/store/authStore';
 import { useManufacturingStore } from '@/store/manufacturingStore';
 import { KPIWidget } from '@/components/KPIWidget';
+import AdminHub from '@/components/admin/AdminHub';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -190,6 +191,11 @@ const Dashboard: React.FC = () => {
           onClick={() => setStatusFilter('all')}
         />
       </div>
+
+      {/* Business Owner Admin Hub */}
+      {user?.userType === 'business_owner' && (
+        <AdminHub />
+      )}
 
       {/* Manufacturing Orders Table */}
       <Card>

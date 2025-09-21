@@ -18,6 +18,7 @@ import Dashboard from "./pages/Dashboard";
 import ManufacturingOrders from "./pages/ManufacturingOrders";
 import Profile from "./pages/Profile";
 import Reports from "./pages/Reports";
+import StaffManagement from "./pages/StaffManagement";
 import StockLedger from "./pages/StockLedger";
 import WorkCenters from "./pages/WorkCenters";
 import WorkOrders from "./pages/WorkOrders";
@@ -137,6 +138,13 @@ const App = () => {
               <Route path="reports" element={
                 <RoleBasedRoute allowedRoles={['business_owner', 'manufacturing_manager']}>
                   <Reports />
+                </RoleBasedRoute>
+              } />
+              
+              {/* Staff Management - business owners only */}
+              <Route path="staff" element={
+                <RoleBasedRoute allowedRoles={['business_owner']}>
+                  <StaffManagement />
                 </RoleBasedRoute>
               } />
               

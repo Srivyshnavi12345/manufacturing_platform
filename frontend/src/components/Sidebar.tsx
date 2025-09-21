@@ -6,6 +6,7 @@ import {
   List,
   Package,
   Settings,
+  Users,
   Warehouse,
   Wrench
 } from 'lucide-react';
@@ -61,6 +62,12 @@ const navigationItems: NavItem[] = [
     href: '/app/reports',
     icon: BarChart3,
     roles: ['business_owner', 'manufacturing_manager']
+  },
+  {
+    name: 'Staff Management',
+    href: '/app/staff',
+    icon: Users,
+    roles: ['business_owner']
   },
   {
     name: 'Profile',
