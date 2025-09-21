@@ -106,17 +106,20 @@ export interface ManufacturingOrder {
 
 export interface WorkOrder {
   id: string;
-  woNumber: string;
+  workOrderNumber: string;
   manufacturingOrderId: string;
-  operationName: string;
-  workCenterId: string;
-  workCenterName: string;
-  plannedDurationMinutes: number;
-  actualDurationMinutes?: number;
-  status: 'pending' | 'in_progress' | 'done' | 'cancelled';
-  assignedTo: string;
+  operatorId: string;
+  operatorName: string;
+  operation: string;
+  workCenter: string;
+  status: 'pending' | 'in_progress' | 'paused' | 'completed' | 'cancelled';
+  plannedDuration: string;
+  actualDuration?: string;
   startTime?: string;
   endTime?: string;
+  priority: 'low' | 'medium' | 'high' | 'urgent';
+  createdDate: string;
+  updatedDate: string;
 }
 
 export interface Operator {
@@ -167,6 +170,8 @@ interface ManufacturingState {
   fetchWorkCenters: () => Promise<void>;
   fetchOperators: () => Promise<void>;
   fetchAvailableOperators: () => Promise<void>;
+  fetchOperatorWorkOrders: (operatorId: string) => Promise<void>;
+  updateWorkOrderStatusAPI: (workOrderId: string, status: string, operatorId: string) => Promise<{success: boolean; error?: string}>;
   
   // Legacy Actions (for compatibility)
   addManufacturingOrder: (order: Omit<ManufacturingOrder, 'id' | 'moNumber' | 'createdDate' | 'updatedDate'>) => void;
@@ -344,27 +349,33 @@ const mockManufacturingOrders: ManufacturingOrder[] = [
 const mockWorkOrders: WorkOrder[] = [
   {
     id: '1',
-    woNumber: 'WO-000001',
+    workOrderNumber: 'WO-000001',
     manufacturingOrderId: '1',
-    operationName: 'Cut Wood',
-    workCenterId: '2',
-    workCenterName: 'Cutting Station',
-    plannedDurationMinutes: 120,
+    operatorId: '3',
+    operatorName: 'Mike Johnson',
+    operation: 'Cut Wood',
+    workCenter: 'Cutting Station',
     status: 'pending',
-    assignedTo: 'Emma Davis'
+    plannedDuration: '2h 0m',
+    priority: 'medium',
+    createdDate: '2025-09-21',
+    updatedDate: '2025-09-21'
   },
   {
     id: '2',
-    woNumber: 'WO-000002',
+    workOrderNumber: 'WO-000002',
     manufacturingOrderId: '2',
-    operationName: 'Assembly',
-    workCenterId: '1',
-    workCenterName: 'Assembly Station 1',
-    plannedDurationMinutes: 90,
-    actualDurationMinutes: 95,
+    operatorId: '3',
+    operatorName: 'Mike Johnson',
+    operation: 'Assembly',
+    workCenter: 'Assembly Station 1',
     status: 'in_progress',
-    assignedTo: 'Emma Davis',
-    startTime: '2024-01-13T08:00:00'
+    plannedDuration: '1h 30m',
+    actualDuration: '1h 35m',
+    startTime: '2025-09-21T08:00:00Z',
+    priority: 'medium',
+    createdDate: '2025-09-20',
+    updatedDate: '2025-09-21'
   }
 ];
 
@@ -746,6 +757,77 @@ export const useManufacturingStore = create<ManufacturingState>((set, get) => ({
     }
   },
 
+  fetchOperatorWorkOrders: async (operatorId: string) => {
+    set({ isLoading: true, error: null });
+    try {
+      const result = await apiCall(`/work-orders/operator/${operatorId}`);
+      console.log('🔍 Raw API Response for operator work orders:', result);
+      
+      // Handle response structure: {success: true, data: {success: true, data: []}}
+      const workOrdersData = result.success && result.data && result.data.data
+        ? result.data.data 
+        : [];
+      
+      console.log('📦 Work orders data from API:', workOrdersData);
+      
+      if (Array.isArray(workOrdersData)) {
+        // Transform work order data
+        const workOrders = workOrdersData.map((wo: any) => ({
+          id: wo.id,
+          workOrderNumber: wo.workOrderNumber,
+          manufacturingOrderId: wo.manufacturingOrderId,
+          operatorId: wo.operatorId,
+          operatorName: wo.operatorName,
+          operation: wo.operation,
+          workCenter: wo.workCenter,
+          status: wo.status,
+          plannedDuration: wo.plannedDuration,
+          actualDuration: wo.actualDuration,
+          startTime: wo.startTime,
+          endTime: wo.endTime,
+          priority: wo.priority,
+          createdDate: wo.createdDate,
+          updatedDate: wo.updatedDate
+        }));
+        
+        console.log('✨ Operator work orders:', workOrders);
+        set({ workOrders, isLoading: false });
+      } else {
+        console.error('❌ Work orders API response issue - not an array:', workOrdersData);
+        set({ error: 'Invalid response structure - data is not an array', isLoading: false });
+      }
+    } catch (error) {
+      console.error('❌ Work orders API call failed:', error);
+      set({ error: 'Failed to fetch work orders', isLoading: false });
+    }
+  },
+
+  updateWorkOrderStatusAPI: async (workOrderId: string, status: string, operatorId: string) => {
+    try {
+      const result = await apiCall(`/work-orders/${workOrderId}/status`, {
+        method: 'PUT',
+        body: JSON.stringify({ status, operatorId })
+      });
+      
+      if (result.success) {
+        // Update local state
+        set(state => ({
+          workOrders: state.workOrders.map(wo => 
+            wo.id === workOrderId 
+              ? { ...wo, status: status as any, updatedDate: new Date().toISOString().split('T')[0] }
+              : wo
+          )
+        }));
+        return { success: true };
+      } else {
+        return { success: false, error: result.error };
+      }
+    } catch (error) {
+      console.error('❌ Update work order status failed:', error);
+      return { success: false, error: 'Failed to update work order status' };
+    }
+  },
+
   // Legacy Actions (for compatibility)
   addManufacturingOrder: (orderData) => {
     const newOrder: ManufacturingOrder = {
@@ -785,12 +867,15 @@ export const useManufacturingStore = create<ManufacturingState>((set, get) => ({
           
           if (status === 'in_progress' && !wo.startTime) {
             updates.startTime = new Date().toISOString();
-          } else if (status === 'done' && !wo.endTime) {
+          } else if (status === 'completed' && !wo.endTime) {
             updates.endTime = new Date().toISOString();
             if (wo.startTime) {
               const start = new Date(wo.startTime);
               const end = new Date();
-              updates.actualDurationMinutes = Math.round((end.getTime() - start.getTime()) / 60000);
+              const durationMs = end.getTime() - start.getTime();
+              const hours = Math.floor(durationMs / (1000 * 60 * 60));
+              const minutes = Math.floor((durationMs % (1000 * 60 * 60)) / (1000 * 60));
+              updates.actualDuration = `${hours}h ${minutes}m`;
             }
           }
           

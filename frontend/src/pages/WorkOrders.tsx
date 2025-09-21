@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useManufacturingStore } from '@/store/manufacturingStore';
+import { useAuthStore } from '@/store/authStore';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -22,42 +23,72 @@ import {
 } from '@/components/ui/table';
 import { toast } from 'sonner';
 
-interface User {
-  id: string;
-  name: string;
-  role: 'operator';
-}
-
-const currentUser: User = {
-  id: 'u123', // replace with auth user ID
-  name: 'Alice', // replace with auth username
-  role: 'operator', // or 'manufacturer'
+// Map frontend user to backend operator ID
+const getUserOperatorId = (userId: string, fullName: string): string => {
+  // For Mike Operator, return operator ID 3 (Mike Johnson)
+  if (fullName?.includes('Mike') || userId === 'mike_operator') {
+    return '3';
+  }
+  // For other operators, you can add more mappings
+  if (fullName?.includes('John') || userId === 'john_operator') {
+    return '1';
+  }
+  if (fullName?.includes('Jane') || userId === 'jane_operator') {
+    return '2';
+  }
+  if (fullName?.includes('Sarah') || userId === 'sarah_operator') {
+    return '4';
+  }
+  if (fullName?.includes('David') || userId === 'david_operator') {
+    return '5';
+  }
+  // Default to operator 3 (Mike Johnson) for testing
+  return '3';
 };
 
 const WorkOrders: React.FC = () => {
-  const { workOrders, updateWorkOrderStatus } = useManufacturingStore();
+  const { workOrders, fetchOperatorWorkOrders, updateWorkOrderStatusAPI, isLoading } = useManufacturingStore();
+  const { user } = useAuthStore();
   const [statusFilter, setStatusFilter] = useState<string>('all');
+
+  // Fetch work orders for the current operator when component mounts
+  useEffect(() => {
+    if (user && user.userType === 'operator') {
+      const operatorId = getUserOperatorId(user.id, user.fullName);
+      console.log('Fetching work orders for operator:', operatorId, user.fullName);
+      fetchOperatorWorkOrders(operatorId);
+    }
+  }, [user, fetchOperatorWorkOrders]);
 
   // Filter work orders
   const filteredWorkOrders = statusFilter === 'all' 
     ? workOrders 
     : workOrders.filter(wo => wo.status === statusFilter);
 
-  const handleStatusUpdate = (
+  const handleStatusUpdate = async (
     id: string,
-    newStatus: 'pending' | 'in_progress' | 'paused' | 'done' | 'cancelled'
+    newStatus: 'pending' | 'in_progress' | 'paused' | 'completed' | 'cancelled'
   ) => {
-    updateWorkOrderStatus(id, newStatus);
+    if (!user) {
+      toast.error('User not authenticated');
+      return;
+    }
 
-    const statusMessages: Record<string, string> = {
-      pending: 'Work order set to pending',
-      in_progress: 'Work order started',
-      paused: 'Work order paused',
-      done: 'Work order completed',
-      cancelled: 'Work order cancelled'
-    };
-
-    toast.success(statusMessages[newStatus]);
+    const operatorId = getUserOperatorId(user.id, user.fullName);
+    const result = await updateWorkOrderStatusAPI(id, newStatus, operatorId);
+    
+    if (result.success) {
+      const statusMessages: Record<string, string> = {
+        pending: 'Work order set to pending',
+        in_progress: 'Work order started',
+        paused: 'Work order paused',
+        completed: 'Work order completed',
+        cancelled: 'Work order cancelled'
+      };
+      toast.success(statusMessages[newStatus] || `Work order status updated to ${newStatus}`);
+    } else {
+      toast.error(result.error || 'Failed to update work order status');
+    }
   };
 
   const getStatusBadge = (status: string) => {
@@ -74,16 +105,9 @@ const WorkOrders: React.FC = () => {
     return <Badge className={config.className}>{config.label}</Badge>;
   };
 
-  const formatDuration = (minutes?: number) => {
-    if (!minutes) return '-';
-    const hours = Math.floor(minutes / 60);
-    const mins = minutes % 60;
-    return hours > 0 ? `${hours}h ${mins}m` : `${mins}m`;
-  };
-
   const getActionButtons = (wo: any) => {
     // Only operators assigned to this work order can act
-    if (currentUser.role !== 'operator') {
+    if (!user || user.userType !== 'operator') {
       return <span className="text-gray-500 text-sm">No actions</span>;
     }
 
@@ -112,7 +136,7 @@ const WorkOrders: React.FC = () => {
             </Button>
             <Button
               size="sm"
-              onClick={() => handleStatusUpdate(wo.id, 'done')}
+              onClick={() => handleStatusUpdate(wo.id, 'completed')}
               className="bg-success text-success-foreground hover:bg-success/90"
             >
               <CheckCircle className="w-4 h-4 mr-1" />
@@ -147,7 +171,7 @@ const WorkOrders: React.FC = () => {
   const totalWorkOrders = workOrders.length;
   const pendingOrders = workOrders.filter(wo => wo.status === 'pending').length;
   const inProgressOrders = workOrders.filter(wo => wo.status === 'in_progress').length;
-  const completedOrders = workOrders.filter(wo => wo.status === 'done').length;
+  const completedOrders = workOrders.filter(wo => wo.status === 'completed').length;
 
   return (
     <div className="space-y-6">
@@ -260,23 +284,23 @@ const WorkOrders: React.FC = () => {
                 ) : (
                   filteredWorkOrders.map((wo) => (
                     <TableRow key={wo.id} className="hover:bg-muted/50">
-                      <TableCell className="font-medium">{wo.woNumber}</TableCell>
-                      <TableCell>{wo.operationName}</TableCell>
-                      <TableCell>{wo.workCenterName}</TableCell>
+                      <TableCell className="font-medium">{wo.workOrderNumber}</TableCell>
+                      <TableCell>{wo.operation}</TableCell>
+                      <TableCell>{wo.workCenter}</TableCell>
                       <TableCell className="flex items-center gap-2">
                         <User className="w-4 h-4 text-muted-foreground" />
-                        {wo.assignedTo}
+                        {wo.operatorName}
                       </TableCell>
                       <TableCell>{getStatusBadge(wo.status)}</TableCell>
                       <TableCell className="flex items-center gap-2">
                         <Timer className="w-4 h-4 text-muted-foreground" />
-                        {formatDuration(wo.plannedDurationMinutes)}
+                        {wo.plannedDuration}
                       </TableCell>
                       <TableCell>
-                        {wo.actualDurationMinutes ? (
+                        {wo.actualDuration ? (
                           <div className="flex items-center gap-2">
                             <Timer className="w-4 h-4 text-success" />
-                            <span className="text-success">{formatDuration(wo.actualDurationMinutes)}</span>
+                            <span className="text-success">{wo.actualDuration}</span>
                           </div>
                         ) : (
                           <span className="text-muted-foreground">-</span>

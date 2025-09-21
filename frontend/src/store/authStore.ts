@@ -23,6 +23,14 @@ interface AuthState {
   sessionInfo: SessionInfo | null;
   currentEmail: string | null;
   login: (loginId: string, password: string) => Promise<{ success: boolean; error?: string }>;
+  signup: (userData: {
+    loginId: string;
+    email: string;
+    password: string;
+    confirmPassword: string;
+    fullName: string;
+    userType: string;
+  }) => Promise<{ success: boolean; error?: string }>;
   logout: () => Promise<void>;
   refreshSession: () => Promise<boolean>;
   hasPermission: (permission: string) => boolean;
@@ -176,6 +184,50 @@ export const useAuthStore = create<AuthState>()(
         } catch (error) {
           console.error('Login error:', error);
           return { success: false, error: 'Network error occurred during login' };
+        }
+      },
+
+      signup: async (userData: {
+        loginId: string;
+        email: string;
+        password: string;
+        confirmPassword: string;
+        fullName: string;
+        userType: string;
+      }) => {
+        try {
+          // Validate passwords match
+          if (userData.password !== userData.confirmPassword) {
+            return { success: false, error: 'Passwords do not match' };
+          }
+
+          // Make API call to register endpoint
+          const response = await fetch('http://localhost:3010/api/auth/register', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              loginId: userData.loginId,
+              email: userData.email,
+              password: userData.password,
+              fullName: userData.fullName,
+              userType: userData.userType
+            }),
+            credentials: 'include'
+          });
+
+          const data = await response.json();
+
+          if (response.ok && data.success) {
+            console.log('✅ User registered successfully:', data.data.user);
+            return { success: true };
+          } else {
+            return { success: false, error: data.message || data.error || 'Registration failed' };
+          }
+        } catch (error) {
+          console.error('Registration error:', error);
+          return { success: false, error: 'Network error occurred during registration' };
         }
       },
 

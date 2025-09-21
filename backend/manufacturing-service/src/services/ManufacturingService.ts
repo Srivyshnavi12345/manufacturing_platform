@@ -96,6 +96,25 @@ interface WorkOrder {
     updatedDate: string;
 }
 
+// Work Order Interface
+interface WorkOrder {
+    id: string;
+    workOrderNumber: string;
+    manufacturingOrderId: string;
+    operatorId: string;
+    operatorName: string;
+    operation: string;
+    workCenter: string;
+    status: 'pending' | 'in_progress' | 'paused' | 'completed' | 'cancelled';
+    plannedDuration: string; // in format "2h 30m"
+    actualDuration?: string;
+    startTime?: string;
+    endTime?: string;
+    priority: 'low' | 'medium' | 'high' | 'urgent';
+    createdDate: string;
+    updatedDate: string;
+}
+
 class ManufacturingService {
     private products: Product[] = [
         {
@@ -298,6 +317,70 @@ class ManufacturingService {
             assignedOrders: [],
             shift: 'night',
             experience: 'junior'
+        }
+    ];
+
+    private workOrders: WorkOrder[] = [
+        {
+            id: '1',
+            workOrderNumber: 'WO-000001',
+            manufacturingOrderId: '3',
+            operatorId: '3',
+            operatorName: 'Mike Johnson',
+            operation: 'Cut Wood',
+            workCenter: 'Cutting Station',
+            status: 'pending',
+            plannedDuration: '2h 0m',
+            priority: 'medium',
+            createdDate: '2025-09-21',
+            updatedDate: '2025-09-21'
+        },
+        {
+            id: '2',
+            workOrderNumber: 'WO-000002',
+            manufacturingOrderId: '3',
+            operatorId: '3',
+            operatorName: 'Mike Johnson',
+            operation: 'Assembly',
+            workCenter: 'Assembly Station 1',
+            status: 'in_progress',
+            plannedDuration: '1h 30m',
+            actualDuration: '1h 35m',
+            startTime: '2025-09-21T08:00:00Z',
+            priority: 'medium',
+            createdDate: '2025-09-20',
+            updatedDate: '2025-09-21'
+        },
+        {
+            id: '3',
+            workOrderNumber: 'WO-000003',
+            manufacturingOrderId: '1',
+            operatorId: '1',
+            operatorName: 'John Doe',
+            operation: 'Quality Control',
+            workCenter: 'Quality Control Station',
+            status: 'completed',
+            plannedDuration: '45m',
+            actualDuration: '40m',
+            startTime: '2025-09-20T14:00:00Z',
+            endTime: '2025-09-20T14:40:00Z',
+            priority: 'high',
+            createdDate: '2025-09-20',
+            updatedDate: '2025-09-20'
+        },
+        {
+            id: '4',
+            workOrderNumber: 'WO-000004',
+            manufacturingOrderId: '2',
+            operatorId: '2',
+            operatorName: 'Jane Smith',
+            operation: 'Packaging',
+            workCenter: 'Packaging Line',
+            status: 'pending',
+            plannedDuration: '30m',
+            priority: 'low',
+            createdDate: '2025-09-21',
+            updatedDate: '2025-09-21'
         }
     ];
 
@@ -629,6 +712,99 @@ class ManufacturingService {
             return {
                 success: false,
                 error: 'Failed to retrieve analytics',
+                message: error instanceof Error ? error.message : 'Unknown error'
+            };
+        }
+    }
+
+    // Get Work Orders for a specific operator
+    async getOperatorWorkOrders(operatorId: string): Promise<ServiceResponse> {
+        try {
+            const operatorWorkOrders = this.workOrders.filter(wo => wo.operatorId === operatorId);
+            
+            return {
+                success: true,
+                data: operatorWorkOrders,
+                message: `Work orders for operator ${operatorId} retrieved successfully`
+            };
+        } catch (error) {
+            return {
+                success: false,
+                error: 'Failed to retrieve operator work orders',
+                message: error instanceof Error ? error.message : 'Unknown error'
+            };
+        }
+    }
+
+    // Get all work orders
+    async getAllWorkOrders(): Promise<ServiceResponse> {
+        try {
+            return {
+                success: true,
+                data: this.workOrders,
+                message: 'All work orders retrieved successfully'
+            };
+        } catch (error) {
+            return {
+                success: false,
+                error: 'Failed to retrieve work orders',
+                message: error instanceof Error ? error.message : 'Unknown error'
+            };
+        }
+    }
+
+    // Update work order status
+    async updateWorkOrderStatus(workOrderId: string, status: string, operatorId: string): Promise<ServiceResponse> {
+        try {
+            const workOrderIndex = this.workOrders.findIndex(wo => wo.id === workOrderId);
+            
+            if (workOrderIndex === -1) {
+                return {
+                    success: false,
+                    error: 'Work order not found',
+                    message: `Work order with ID ${workOrderId} does not exist`
+                };
+            }
+
+            // Check if operator owns this work order
+            if (this.workOrders[workOrderIndex].operatorId !== operatorId) {
+                return {
+                    success: false,
+                    error: 'Unauthorized',
+                    message: 'You can only update your own work orders'
+                };
+            }
+
+            const currentTime = new Date().toISOString();
+            this.workOrders[workOrderIndex].status = status as any;
+            this.workOrders[workOrderIndex].updatedDate = currentTime.split('T')[0];
+
+            // Set start/end times based on status
+            if (status === 'in_progress' && !this.workOrders[workOrderIndex].startTime) {
+                this.workOrders[workOrderIndex].startTime = currentTime;
+            } else if (status === 'completed' && !this.workOrders[workOrderIndex].endTime) {
+                this.workOrders[workOrderIndex].endTime = currentTime;
+                
+                // Calculate actual duration if both start and end times exist
+                if (this.workOrders[workOrderIndex].startTime) {
+                    const start = new Date(this.workOrders[workOrderIndex].startTime!);
+                    const end = new Date(currentTime);
+                    const durationMs = end.getTime() - start.getTime();
+                    const hours = Math.floor(durationMs / (1000 * 60 * 60));
+                    const minutes = Math.floor((durationMs % (1000 * 60 * 60)) / (1000 * 60));
+                    this.workOrders[workOrderIndex].actualDuration = `${hours}h ${minutes}m`;
+                }
+            }
+
+            return {
+                success: true,
+                data: this.workOrders[workOrderIndex],
+                message: 'Work order status updated successfully'
+            };
+        } catch (error) {
+            return {
+                success: false,
+                error: 'Failed to update work order status',
                 message: error instanceof Error ? error.message : 'Unknown error'
             };
         }
