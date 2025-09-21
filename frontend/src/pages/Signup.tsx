@@ -23,33 +23,64 @@ const Signup: React.FC = () => {
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  // Only business owners can access the signup page to add new users
-  if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
-  }
-
-  // If authenticated but not a business owner, redirect to dashboard
-  if (user?.userType !== 'business_owner') {
-    return <Navigate to="/app/dashboard" replace />;
-  }
+  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  if (user?.userType !== 'business_owner') return <Navigate to="/app/dashboard" replace />;
 
   const handleInputChange = (field: string, value: string) => {
     setFormData(prev => ({ ...prev, [field]: value }));
-    // Clear any previous error when user makes changes
     setError('');
+  };
+
+  const validateForm = () => {
+    const { fullName, loginId, email, password, confirmPassword, userType } = formData;
+
+    if (!fullName || !/^[A-Za-z\s]+$/.test(fullName) || fullName.trim().length < 3)
+      return 'Full Name must be at least 3 letters only';
+    
+    if (!loginId || !/^[a-zA-Z0-9]{6,12}$/.test(loginId)) 
+      return 'Login ID must be 6-12 alphanumeric characters';
+    
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) 
+      return 'Invalid email address';
+    
+    if (!userType) 
+      return 'Please select a user role';
+    
+    if (!password || password.length < 8) 
+      return 'Password must be at least 8 characters long';
+    
+    if (!/[A-Z]/.test(password)) 
+      return 'Password must contain at least one uppercase letter';
+    
+    if (!/[a-z]/.test(password)) 
+      return 'Password must contain at least one lowercase letter';
+    
+    if (!/[0-9]/.test(password)) 
+      return 'Password must contain at least one number';
+    
+    if (!/[!@#$%^&*(),.?":{}|<>]/.test(password)) 
+      return 'Password must contain at least one special character';
+    
+    if (password !== confirmPassword) 
+      return 'Passwords do not match';
+
+    return null;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    setIsLoading(true);
+    const validationError = validateForm();
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
 
+    setIsLoading(true);
     try {
       const result = await signup(formData);
-      
       if (result.success) {
         toast.success('User account created successfully');
-        // Reset form
         setFormData({
           loginId: '',
           email: '',
@@ -61,7 +92,7 @@ const Signup: React.FC = () => {
       } else {
         setError(result.error || 'Failed to create user account');
       }
-    } catch (err) {
+    } catch {
       setError('An unexpected error occurred');
     } finally {
       setIsLoading(false);
@@ -111,7 +142,7 @@ const Signup: React.FC = () => {
                 <Input
                   id="fullName"
                   type="text"
-                  placeholder="Enter full name"
+                  placeholder="John Doe (letters only)"
                   value={formData.fullName}
                   onChange={(e) => handleInputChange('fullName', e.target.value)}
                   required
@@ -123,7 +154,7 @@ const Signup: React.FC = () => {
                 <Input
                   id="loginId"
                   type="text"
-                  placeholder="6-12 characters"
+                  placeholder="6-12 alphanumeric characters"
                   value={formData.loginId}
                   onChange={(e) => handleInputChange('loginId', e.target.value)}
                   required
@@ -135,7 +166,7 @@ const Signup: React.FC = () => {
                 <Input
                   id="email"
                   type="email"
-                  placeholder="Enter work email"
+                  placeholder="user@example.com"
                   value={formData.email}
                   onChange={(e) => handleInputChange('email', e.target.value)}
                   required
@@ -167,7 +198,7 @@ const Signup: React.FC = () => {
                 <Input
                   id="password"
                   type="password"
-                  placeholder="Min 8 chars, upper, lower, special"
+                  placeholder="Min 8 chars, upper, lower, number, special"
                   value={formData.password}
                   onChange={(e) => handleInputChange('password', e.target.value)}
                   required
@@ -205,10 +236,7 @@ const Signup: React.FC = () => {
               >
                 Clear Form
               </Button>
-              <Button 
-                type="submit" 
-                disabled={isLoading}
-              >
+              <Button type="submit" disabled={isLoading}>
                 {isLoading ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
