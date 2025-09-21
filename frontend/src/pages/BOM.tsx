@@ -198,21 +198,28 @@ const BOM: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 p-6 max-w-7xl mx-auto">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold text-foreground">Bill of Materials</h1>
-          <p className="text-muted-foreground mt-1">Manage product components and assembly instructions</p>
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-gradient-to-r from-background to-muted p-6 rounded-lg border shadow-sm">
+        <div className="space-y-2">
+          <div className="inline-flex items-center gap-3 bg-primary/10 px-4 py-1.5 rounded-full text-primary text-sm font-medium">
+            <List className="w-4 h-4" />
+            Manufacturing Specs
+          </div>
+          <h1 className="text-4xl font-bold text-foreground bg-clip-text text-transparent bg-gradient-to-r from-primary to-primary-hover">
+            Bill of Materials
+          </h1>
+          <p className="text-muted-foreground text-lg">Design and manage your product assembly specifications</p>
         </div>
         <Dialog open={activeDialog === "new"} onOpenChange={(open) => !open && resetForm()}>
           <DialogTrigger asChild>
             <Button 
-              className="bg-gradient-to-r from-primary to-primary-hover hover:from-primary-hover hover:to-primary"
+              className="bg-gradient-to-r from-primary to-primary-hover hover:from-primary-hover hover:to-primary shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1"
+              size="lg"
               onClick={handleAddBOM}
             >
-              <Plus className="w-4 h-4 mr-2" />
-              New BOM
+              <Plus className="w-5 h-5 mr-2" />
+              Create New BOM
             </Button>
           </DialogTrigger>
           <DialogContent className="max-w-2xl">
@@ -343,32 +350,41 @@ const BOM: React.FC = () => {
       {/* BOM List */}
       <div className="grid gap-6">
         {isLoading ? (
-          <Card>
-            <CardContent className="text-center py-12">
-              <div className="flex items-center justify-center space-x-2">
-                <Loader2 className="h-6 w-6 animate-spin text-primary" />
-                <span className="text-muted-foreground">Loading BOMs...</span>
+          <Card className="border-2 border-primary/20">
+            <CardContent className="text-center py-16">
+              <div className="flex flex-col items-center justify-center gap-4">
+                <div className="relative">
+                  <div className="w-12 h-12 rounded-full border-4 border-primary/30 animate-pulse" />
+                  <Loader2 className="h-8 w-8 animate-spin text-primary absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2" />
+                </div>
+                <span className="text-muted-foreground font-medium">Loading your BOMs...</span>
               </div>
             </CardContent>
           </Card>
         ) : (boms || []).map((bom) => (
-          <Card key={bom.id}>
-            <CardHeader>
+          <Card key={bom.id} className="group hover:shadow-lg transition-all duration-300 border border-border/50 hover:border-primary/20">
+            <CardHeader className="p-6">
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 bg-primary/10 rounded-lg flex items-center justify-center">
-                    <List className="w-5 h-5 text-primary" />
+                <div className="flex items-center gap-4">
+                  <div className="w-12 h-12 bg-gradient-to-br from-primary/20 to-primary/10 rounded-xl flex items-center justify-center shadow-inner group-hover:scale-110 transition-transform duration-300">
+                    <List className="w-6 h-6 text-primary" />
                   </div>
-                  <div>
-                    <CardTitle className="text-xl flex items-center gap-2">
+                  <div className="space-y-1.5">
+                    <CardTitle className="text-2xl flex items-center gap-3">
                       {getProductName(bom.productId)}
-                      <Badge variant="outline" className="font-mono">
+                      <Badge variant="outline" className="font-mono bg-muted/50 hover:bg-muted transition-colors">
                         {getProductCode(bom.productId)}
                       </Badge>
                     </CardTitle>
-                    <p className="text-sm text-muted-foreground">
-                      {bom.lines.length} component{bom.lines.length !== 1 ? 's' : ''}
-                    </p>
+                    <div className="flex items-center gap-4">
+                      <Badge variant="secondary" className="rounded-full px-3">
+                        <List className="w-3.5 h-3.5 mr-1.5" />
+                        {bom.lines.length} component{bom.lines.length !== 1 ? 's' : ''}
+                      </Badge>
+                      <p className="text-sm text-muted-foreground">
+                        Updated {new Date().toLocaleDateString()}
+                      </p>
+                    </div>
                   </div>
                 </div>
                 <Dialog open={activeDialog === bom.id} onOpenChange={(open) => !open && resetForm()}>
@@ -377,6 +393,7 @@ const BOM: React.FC = () => {
                       variant="outline"
                       size="sm"
                       onClick={() => handleEditBOM(bom)}
+                      className="opacity-0 group-hover:opacity-100 transition-opacity duration-200 hover:bg-primary hover:text-primary-foreground"
                     >
                       <Edit className="w-4 h-4 mr-2" />
                       Edit BOM
@@ -507,45 +524,79 @@ const BOM: React.FC = () => {
                 </Dialog>
               </div>
             </CardHeader>
-            <CardContent>
-              <div className="rounded-md border">
+            <CardContent className="p-0">
+              <div className="rounded-lg border bg-card overflow-hidden">
                 <Table>
                   <TableHeader>
-                    <TableRow>
-                      <TableHead>Component</TableHead>
-                      <TableHead>Product Code</TableHead>
-                      <TableHead>Quantity Required</TableHead>
-                      <TableHead>Unit</TableHead>
-                      <TableHead>Availability</TableHead>
+                    <TableRow className="bg-muted/50 hover:bg-muted/50">
+                      <TableHead className="font-semibold">Component Details</TableHead>
+                      <TableHead className="font-semibold">Product Code</TableHead>
+                      <TableHead className="font-semibold">Required Quantity</TableHead>
+                      <TableHead className="font-semibold">Unit</TableHead>
+                      <TableHead className="font-semibold">Stock Status</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {bom.lines.map((line) => {
                       const product = products.find(p => p.id === line.productId);
                       const isAvailable = product && product.onHand >= line.quantity;
+                      const stockPercentage = product?.onHand
+                        ? Math.min((product.onHand / line.quantity) * 100, 100)
+                        : 0;
                       
                       return (
-                        <TableRow key={line.id}>
-                          <TableCell className="font-medium">
-                            {getProductName(line.productId)}
+                        <TableRow key={line.id} className="group hover:bg-muted/50">
+                          <TableCell>
+                            <div className="flex items-center gap-3">
+                              <div className="w-10 h-10 bg-primary/10 rounded-lg flex items-center justify-center group-hover:scale-110 transition-transform duration-300">
+                                <div className="w-5 h-5 text-primary">📦</div>
+                              </div>
+                              <div>
+                                <div className="font-medium">{getProductName(line.productId)}</div>
+                                <div className="text-sm text-muted-foreground">Component</div>
+                              </div>
+                            </div>
                           </TableCell>
                           <TableCell>
-                            <Badge variant="outline" className="font-mono">
+                            <Badge variant="outline" className="font-mono bg-muted/50 hover:bg-muted transition-colors">
                               {getProductCode(line.productId)}
                             </Badge>
                           </TableCell>
-                          <TableCell>{line.quantity}</TableCell>
-                          <TableCell>{line.unit}</TableCell>
                           <TableCell>
-                            <Badge 
-                              className={
-                                isAvailable 
-                                  ? 'bg-success text-success-foreground' 
-                                  : 'bg-destructive text-destructive-foreground'
-                              }
-                            >
-                              {isAvailable ? 'Available' : 'Shortage'}
+                            <div className="flex items-center gap-2">
+                              <span className="font-medium">{line.quantity}</span>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant="secondary" className="font-medium">
+                              {line.unit}
                             </Badge>
+                          </TableCell>
+                          <TableCell>
+                            <div className="space-y-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <Badge 
+                                  className={
+                                    isAvailable 
+                                      ? 'bg-success/20 text-success hover:bg-success/30'
+                                      : 'bg-destructive/20 text-destructive hover:bg-destructive/30'
+                                  }
+                                >
+                                  {isAvailable ? '✓ In Stock' : '⚠ Low Stock'}
+                                </Badge>
+                                <span className="text-sm text-muted-foreground">
+                                  {product?.onHand || 0} available
+                                </span>
+                              </div>
+                              <div className="w-full h-2 bg-muted rounded-full overflow-hidden">
+                                <div 
+                                  className={`h-full transition-all duration-500 rounded-full ${
+                                    isAvailable ? 'bg-success' : 'bg-destructive'
+                                  }`}
+                                  style={{ width: `${stockPercentage}%` }}
+                                />
+                              </div>
+                            </div>
                           </TableCell>
                         </TableRow>
                       );
@@ -560,9 +611,26 @@ const BOM: React.FC = () => {
       </div>
 
       {boms.length === 0 && (
-        <Card>
-          <CardContent className="text-center py-12 text-muted-foreground">
-            <p>No BOMs found. Create your first one to get started.</p>
+        <Card className="border-2 border-dashed border-muted-foreground/20">
+          <CardContent className="text-center py-16">
+            <div className="flex flex-col items-center gap-4">
+              <div className="w-20 h-20 rounded-full bg-primary/10 flex items-center justify-center animate-pulse">
+                <List className="w-10 h-10 text-primary/60" />
+              </div>
+              <div className="space-y-2">
+                <h3 className="text-xl font-semibold">No BOMs Found</h3>
+                <p className="text-muted-foreground max-w-sm mx-auto">
+                  Create your first Bill of Materials to start defining product components and assembly instructions.
+                </p>
+              </div>
+              <Button 
+                className="mt-4 bg-gradient-to-r from-primary to-primary-hover hover:from-primary-hover hover:to-primary"
+                onClick={handleAddBOM}
+              >
+                <Plus className="w-4 h-4 mr-2" />
+                Create Your First BOM
+              </Button>
+            </div>
           </CardContent>
         </Card>
       )}
