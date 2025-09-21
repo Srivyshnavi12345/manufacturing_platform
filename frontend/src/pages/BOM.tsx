@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useManufacturingStore } from '@/store/manufacturingStore';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -26,7 +26,8 @@ import {
   Edit,
   Plus,
   Trash2,
-  X
+  X,
+  Loader2
 } from 'lucide-react';
 import {
   Table,
@@ -69,10 +70,17 @@ const initialBOMForm: BOMForm = {
 };
 
 const BOM: React.FC = () => {
-  const { boms, products, createBOM, updateBOM } = useManufacturingStore();
+  const { boms, products, createBOM, updateBOM, fetchBOMs, fetchProducts, isLoading } = useManufacturingStore();
   const [activeDialog, setActiveDialog] = useState<"new" | string | null>(null);
   const [formData, setFormData] = useState<BOMForm>(initialBOMForm);
   const [error, setError] = useState<string | null>(null);
+
+  // Load BOMs and products when component mounts
+  useEffect(() => {
+    console.log('🔧 Loading BOMs and products...');
+    fetchBOMs();
+    fetchProducts();
+  }, []); // Empty dependency array to run only once on mount
 
   const getProductName = (productId: string) => {
     return products.find(p => p.id === productId)?.productName || 'Unknown Product';
@@ -329,7 +337,16 @@ const BOM: React.FC = () => {
 
       {/* BOM List */}
       <div className="grid gap-6">
-        {boms.map((bom) => (
+        {isLoading ? (
+          <Card>
+            <CardContent className="text-center py-12">
+              <div className="flex items-center justify-center space-x-2">
+                <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                <span className="text-muted-foreground">Loading BOMs...</span>
+              </div>
+            </CardContent>
+          </Card>
+        ) : (boms || []).map((bom) => (
           <Card key={bom.id}>
             <CardHeader>
               <div className="flex items-center justify-between">
@@ -530,7 +547,8 @@ const BOM: React.FC = () => {
               </div>
             </CardContent>
           </Card>
-        ))}
+        ))
+        }
       </div>
 
       {boms.length === 0 && (

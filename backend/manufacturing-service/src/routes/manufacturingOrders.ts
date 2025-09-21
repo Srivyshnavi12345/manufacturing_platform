@@ -1,5 +1,5 @@
 import express from 'express';
-import { ManufacturingController } from '../controllers/manufacturingController';
+import { ManufacturingController } from '../controllers/ManufacturingController';
 
 const router: express.Router = express.Router();
 const controller = new ManufacturingController();

@@ -22,13 +22,16 @@ import {
 } from '@/components/ui/table';
 import { ManufacturingOrder, useManufacturingStore } from '@/store/manufacturingStore';
 import {
-  Edit,
+  CalendarDays,
   Package,
-  Plus,
   Search,
+  Filter,
+  Plus,
+  Edit,
   Trash2,
+  Loader2
 } from 'lucide-react';
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { toast } from 'sonner';
 
 interface MOFormData {
@@ -49,6 +52,15 @@ const ManufacturingOrders: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingOrder, setEditingOrder] = useState<string | null>(null);
+
+  // Load manufacturing orders when component mounts
+  useEffect(() => {
+    console.log('🏭 Loading Manufacturing Orders...');
+    store.fetchManufacturingOrders();
+    store.fetchProducts(); // Also load products for the form
+    store.fetchAvailableOperators(); // Load available operators for assignment
+  }, []); // Empty dependency array to run only once on mount
+
   const [formData, setFormData] = useState<MOFormData>({
     finishedProductId: '',
     finishedProductName: '',
@@ -263,14 +275,35 @@ const ManufacturingOrders: React.FC = () => {
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="assignee">Assignee</Label>
-                  <Input
-                    id="assignee"
-                    value={formData.assignee}
-                    onChange={(e) => handleInputChange('assignee', e.target.value)}
-                    placeholder="Enter assignee name"
-                    required
-                  />
+                  <Label htmlFor="assignee">Operator Assignment</Label>
+                  <Select 
+                    value={formData.assignee} 
+                    onValueChange={(value) => handleInputChange('assignee', value)}
+                  >
+                    <SelectTrigger id="assignee">
+                      <SelectValue placeholder="Select an available operator" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {store.operators.map((operator) => (
+                        <SelectItem key={operator.id} value={operator.fullName}>
+                          <div className="flex items-center justify-between w-full">
+                            <span>{operator.fullName}</span>
+                            <div className="flex items-center gap-2 ml-2">
+                              <Badge variant="outline" className="text-xs">
+                                {operator.operatorCode}
+                              </Badge>
+                              <Badge 
+                                variant={operator.status === 'available' ? 'default' : 'secondary'}
+                                className="text-xs"
+                              >
+                                {operator.currentWorkload}% load
+                              </Badge>
+                            </div>
+                          </div>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
 
                 <div className="space-y-2">
@@ -375,7 +408,16 @@ const ManufacturingOrders: React.FC = () => {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredOrders.length === 0 ? (
+                {store.isLoading ? (
+                  <TableRow>
+                    <TableCell colSpan={8} className="text-center py-8">
+                      <div className="flex items-center justify-center space-x-2">
+                        <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                        <span className="text-muted-foreground">Loading manufacturing orders...</span>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ) : filteredOrders.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
                       No manufacturing orders found

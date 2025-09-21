@@ -126,9 +126,9 @@ const App = () => {
                 </RoleBasedRoute>
               } />
               
-              {/* Stock Ledger - inventory managers */}
+              {/* Stock Ledger - inventory managers and manufacturing managers */}
               <Route path="stock-ledger" element={
-                <RoleBasedRoute allowedRoles={['business_owner', 'inventory_manager']}>
+                <RoleBasedRoute allowedRoles={['business_owner', 'inventory_manager', 'manufacturing_manager']}>
                   <StockLedger />
                 </RoleBasedRoute>
               } />

@@ -1,11 +1,22 @@
 import { create } from 'zustand';
 
 // API Configuration
-const API_BASE_URL = 'http://localhost:3010/api';
+const API_BASE_URL = 'http://localhost:3002/api/manufacturing';
 const USE_DUMMY_DATA = false; // Set to false to use real API
 
-// Import auth store for token access
-let getAuthToken: () => string | null;
+// Dynamic import to avoid circular dependency
+const getAuthToken = () => {
+  try {
+    const authStore = localStorage.getItem('auth-storage');
+    if (authStore) {
+      const parsed = JSON.parse(authStore);
+      return parsed?.state?.token || null;
+    }
+  } catch (error) {
+    console.warn('Failed to get auth token:', error);
+  }
+  return null;
+};
 
 // API Helper function with token management
 const apiCall = async (endpoint: string, options: RequestInit = {}, requiresAuth = true) => {
@@ -17,8 +28,8 @@ const apiCall = async (endpoint: string, options: RequestInit = {}, requiresAuth
 
     // Add auth token if required
     if (requiresAuth) {
-      // Get token from auth store dynamically
-      const token = getAuthToken?.();
+      // Get token from auth store
+      const token = getAuthToken();
       if (token) {
         headers['Authorization'] = `Bearer ${token}`;
       }
@@ -108,6 +119,20 @@ export interface WorkOrder {
   endTime?: string;
 }
 
+export interface Operator {
+  id: string;
+  operatorCode: string;
+  fullName: string;
+  email: string;
+  skills: string[];
+  currentWorkload: number;
+  maxCapacity: number;
+  status: 'available' | 'busy' | 'offline';
+  assignedOrders: string[];
+  shift: 'morning' | 'afternoon' | 'night';
+  experience: 'junior' | 'senior' | 'expert';
+}
+
 export interface StockTransaction {
   id: string;
   date: string;
@@ -124,6 +149,7 @@ interface ManufacturingState {
   products: Product[];
   boms: BOM[];
   workCenters: WorkCenter[];
+  operators: Operator[];
   manufacturingOrders: ManufacturingOrder[];
   workOrders: WorkOrder[];
   stockTransactions: StockTransaction[];
@@ -137,6 +163,10 @@ interface ManufacturingState {
   updateManufacturingOrderStatus: (id: string, status: string) => Promise<void>;
   fetchWorkOrders: () => Promise<void>;
   fetchBOMs: () => Promise<void>;
+  fetchProducts: () => Promise<void>;
+  fetchWorkCenters: () => Promise<void>;
+  fetchOperators: () => Promise<void>;
+  fetchAvailableOperators: () => Promise<void>;
   
   // Legacy Actions (for compatibility)
   addManufacturingOrder: (order: Omit<ManufacturingOrder, 'id' | 'moNumber' | 'createdDate' | 'updatedDate'>) => void;
@@ -367,10 +397,11 @@ export const useManufacturingStore = create<ManufacturingState>((set, get) => ({
   products: mockProducts,
   boms: mockBOMs,
   workCenters: mockWorkCenters,
+  operators: [], // Will be populated from API
   manufacturingOrders: mockManufacturingOrders,
   workOrders: mockWorkOrders,
   stockTransactions: mockStockTransactions,
-  isLoading: false,
+  isLoading: true,
   error: null,
 
   // API Methods
@@ -389,7 +420,7 @@ export const useManufacturingStore = create<ManufacturingState>((set, get) => ({
     
     // REAL API MODE
     try {
-      const result = await apiCall('/dashboard');
+      const result = await apiCall('/analytics');
       if (result.success) {
         // Update dashboard data
         console.log('Dashboard data:', result.data);
@@ -420,29 +451,42 @@ export const useManufacturingStore = create<ManufacturingState>((set, get) => ({
     
     // REAL API MODE
     try {
-      const result = await apiCall('/manufacturing/orders');
-      if (result.success && result.data) {
+      const result = await apiCall('/orders');
+      console.log('🔍 Raw API Response for orders:', result);
+      
+      // Handle nested response structure: {success: true, data: {success: true, data: []}}
+      const ordersData = result.success && result.data && result.data.success && result.data.data && result.data.data.data
+        ? result.data.data.data 
+        : [];
+      
+      console.log('📦 Orders data from API:', ordersData);
+      
+      if (Array.isArray(ordersData)) {
         // Transform backend data to frontend format
-        const orders = result.data.map((order: any) => ({
+        const orders = ordersData.map((order: any) => ({
           id: order.id,
-          moNumber: order.orderNumber || `MO-${order.id.slice(-6)}`,
-          finishedProductId: order.productId,
-          finishedProductName: order.productName || 'Unknown Product',
-          quantity: order.quantityToProduce,
-          unit: 'pcs',
-          scheduleDate: order.dueDate || order.createdAt,
-          assignee: order.assignedTo || 'Unassigned',
-          status: order.state || 'draft',
+          moNumber: order.moNumber || `MO-${order.id.slice(-6)}`,
+          finishedProductId: order.finishedProductId,
+          finishedProductName: order.finishedProductName || 'Unknown Product',
+          quantity: order.quantity,
+          unit: order.unit || 'pcs',
+          scheduleDate: order.scheduleDate,
+          assignee: order.assignee || 'Unassigned',
+          status: order.status || 'draft',
           priority: order.priority || 'medium',
-          componentStatus: order.componentAvailability || 'available',
-          createdDate: order.createdAt,
-          updatedDate: order.updatedAt
+          componentStatus: order.componentStatus || 'available',
+          createdDate: order.createdDate || order.createdAt,
+          updatedDate: order.updatedDate || order.updatedAt
         }));
+        
+        console.log('✨ Transformed orders:', orders);
         set({ manufacturingOrders: orders, isLoading: false });
       } else {
-        set({ error: result.error, isLoading: false });
+        console.error('❌ API response structure issue - not an array:', ordersData);
+        set({ error: 'Invalid response structure - data is not an array', isLoading: false });
       }
     } catch (error) {
+      console.error('❌ API call failed:', error);
       set({ error: 'Failed to fetch manufacturing orders', isLoading: false });
     }
   },
@@ -450,7 +494,7 @@ export const useManufacturingStore = create<ManufacturingState>((set, get) => ({
   createManufacturingOrder: async (orderData) => {
     set({ isLoading: true, error: null });
     try {
-      const result = await apiCall('/manufacturing/orders', {
+      const result = await apiCall('/orders', {
         method: 'POST',
         body: JSON.stringify({
           productId: orderData.finishedProductId,
@@ -474,7 +518,7 @@ export const useManufacturingStore = create<ManufacturingState>((set, get) => ({
   updateManufacturingOrderStatus: async (id, status) => {
     set({ isLoading: true, error: null });
     try {
-      const result = await apiCall(`/manufacturing/orders/${id}/status`, {
+      const result = await apiCall(`/orders/${id}`, {
         method: 'PATCH',
         body: JSON.stringify({ status })
       });
@@ -522,15 +566,183 @@ export const useManufacturingStore = create<ManufacturingState>((set, get) => ({
   fetchBOMs: async () => {
     set({ isLoading: true, error: null });
     try {
-      const result = await apiCall('/manufacturing/bom');
-      if (result.success && result.data) {
+      const result = await apiCall('/boms');
+      console.log('🔍 Raw API Response for BOMs:', result);
+      
+      // Handle nested response structure: {success: true, data: {success: true, data: []}}
+      const bomsData = result.success && result.data && result.data.success && result.data.data && result.data.data.data
+        ? result.data.data.data 
+        : [];
+      
+      console.log('📦 BOMs data from API:', bomsData);
+      
+      if (Array.isArray(bomsData)) {
         // Transform BOM data
-        set({ boms: result.data, isLoading: false });
+        set({ boms: bomsData, isLoading: false });
       } else {
-        set({ error: result.error, isLoading: false });
+        console.error('❌ BOMs API response issue - not an array:', bomsData);
+        set({ error: 'Invalid response structure - data is not an array', isLoading: false });
       }
     } catch (error) {
+      console.error('❌ BOMs API call failed:', error);
       set({ error: 'Failed to fetch BOMs', isLoading: false });
+    }
+  },
+
+  fetchProducts: async () => {
+    set({ isLoading: true, error: null });
+    try {
+      const result = await apiCall('/products');
+      console.log('🔍 Raw API Response for products:', result);
+      
+      // Handle nested response structure: {success: true, data: {success: true, data: []}}
+      const productsData = result.success && result.data && result.data.success && result.data.data && result.data.data.data
+        ? result.data.data.data 
+        : [];
+      
+      console.log('📦 Products data from API:', productsData);
+      
+      if (Array.isArray(productsData)) {
+        // Transform product data
+        const products = productsData.map((product: any) => ({
+          id: product.id,
+          productCode: product.productCode,
+          productName: product.productName,
+          productType: product.productType,
+          unitCost: product.unitCost,
+          onHand: product.onHand,
+          minStockLevel: product.minStockLevel,
+          canBeManufactured: product.canBeManufactured
+        }));
+        
+        console.log('✨ Transformed products:', products);
+        set({ products, isLoading: false });
+      } else {
+        console.error('❌ Products API response issue - not an array:', productsData);
+        set({ error: 'Invalid response structure - data is not an array', isLoading: false });
+      }
+    } catch (error) {
+      console.error('❌ Products API call failed:', error);
+      set({ error: 'Failed to fetch products', isLoading: false });
+    }
+  },
+
+  fetchWorkCenters: async () => {
+    set({ isLoading: true, error: null });
+    try {
+      const result = await apiCall('/work-centers');
+      console.log('🔍 Raw API Response for work centers:', result);
+      
+      // Handle nested response structure: {success: true, data: {success: true, data: []}}
+      const workCentersData = result.success && result.data && result.data.success && result.data.data && result.data.data.data
+        ? result.data.data.data 
+        : [];
+      
+      console.log('📦 Work centers data from API:', workCentersData);
+      
+      if (Array.isArray(workCentersData)) {
+        // Transform work center data
+        const workCenters = workCentersData.map((wc: any) => ({
+          id: wc.id,
+          code: wc.code,
+          name: wc.name,
+          costPerHour: wc.costPerHour,
+          capacityPerHour: wc.capacityPerHour,
+          currentUtilization: wc.currentUtilization,
+          status: wc.status
+        }));
+        
+        console.log('✨ Transformed work centers:', workCenters);
+        set({ workCenters, isLoading: false });
+      } else {
+        console.error('❌ Work centers API response issue - not an array:', workCentersData);
+        set({ error: 'Invalid response structure - data is not an array', isLoading: false });
+      }
+    } catch (error) {
+      console.error('❌ Work centers API call failed:', error);
+      set({ error: 'Failed to fetch work centers', isLoading: false });
+    }
+  },
+
+  fetchOperators: async () => {
+    set({ isLoading: true, error: null });
+    try {
+      const result = await apiCall('/operators');
+      console.log('🔍 Raw API Response for operators:', result);
+      
+      // Handle response structure: {success: true, data: {success: true, data: []}}
+      const operatorsData = result.success && result.data && result.data.data
+        ? result.data.data 
+        : [];
+      
+      console.log('📦 Operators data from API:', operatorsData);
+      
+      if (Array.isArray(operatorsData)) {
+        // Transform operator data
+        const operators = operatorsData.map((op: any) => ({
+          id: op.id,
+          operatorCode: op.operatorCode,
+          fullName: op.fullName,
+          email: op.email,
+          skills: op.skills,
+          currentWorkload: op.currentWorkload,
+          maxCapacity: op.maxCapacity,
+          status: op.status,
+          assignedOrders: op.assignedOrders,
+          shift: op.shift,
+          experience: op.experience
+        }));
+        
+        console.log('✨ Transformed operators:', operators);
+        set({ operators, isLoading: false });
+      } else {
+        console.error('❌ Operators API response issue - not an array:', operatorsData);
+        set({ error: 'Invalid response structure - data is not an array', isLoading: false });
+      }
+    } catch (error) {
+      console.error('❌ Operators API call failed:', error);
+      set({ error: 'Failed to fetch operators', isLoading: false });
+    }
+  },
+
+  fetchAvailableOperators: async () => {
+    set({ isLoading: true, error: null });
+    try {
+      const result = await apiCall('/operators/available');
+      console.log('🔍 Raw API Response for available operators:', result);
+      
+      // Handle response structure: {success: true, data: {success: true, data: []}}
+      const operatorsData = result.success && result.data && result.data.data
+        ? result.data.data 
+        : [];
+      
+      console.log('📦 Available operators data from API:', operatorsData);
+      
+      if (Array.isArray(operatorsData)) {
+        // Transform operator data and update the operators list with availability info
+        const availableOperators = operatorsData.map((op: any) => ({
+          id: op.id,
+          operatorCode: op.operatorCode,
+          fullName: op.fullName,
+          email: op.email,
+          skills: op.skills,
+          currentWorkload: op.currentWorkload,
+          maxCapacity: op.maxCapacity,
+          status: op.status,
+          assignedOrders: op.assignedOrders,
+          shift: op.shift,
+          experience: op.experience
+        }));
+        
+        console.log('✨ Available operators:', availableOperators);
+        set({ operators: availableOperators, isLoading: false });
+      } else {
+        console.error('❌ Available operators API response issue - not an array:', operatorsData);
+        set({ error: 'Invalid response structure - data is not an array', isLoading: false });
+      }
+    } catch (error) {
+      console.error('❌ Available operators API call failed:', error);
+      set({ error: 'Failed to fetch available operators', isLoading: false });
     }
   },
 
@@ -685,9 +897,4 @@ export const useManufacturingStore = create<ManufacturingState>((set, get) => ({
 }));
 
 // Set up auth token getter after authStore is available
-if (typeof window !== 'undefined') {
-  // Dynamically import to avoid circular dependency
-  import('./authStore').then(({ useAuthStore }) => {
-    getAuthToken = () => useAuthStore.getState().token;
-  });
-}
+// Auth token is now handled by getAuthToken function at the top

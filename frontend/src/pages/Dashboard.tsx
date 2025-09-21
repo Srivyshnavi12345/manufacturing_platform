@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuthStore } from '@/store/authStore';
 import { useManufacturingStore } from '@/store/manufacturingStore';
 import { KPIWidget } from '@/components/KPIWidget';
@@ -25,8 +25,35 @@ import {
 
 const Dashboard: React.FC = () => {
   const { user } = useAuthStore();
-  const { manufacturingOrders } = useManufacturingStore();
+  const { 
+    manufacturingOrders, 
+    fetchDashboardData, 
+    fetchManufacturingOrders, 
+    fetchProducts,
+    fetchBOMs,
+    fetchWorkCenters
+  } = useManufacturingStore();
   const [statusFilter, setStatusFilter] = useState<string>('all');
+
+  // Load data when component mounts
+  useEffect(() => {
+    const loadData = async () => {
+      console.log('🚀 Loading dashboard data from Manufacturing Service...');
+      try {
+        await Promise.all([
+          fetchDashboardData(),
+          fetchManufacturingOrders(), 
+          fetchProducts(),
+          fetchBOMs(),
+          fetchWorkCenters()
+        ]);
+        console.log('✅ Data loaded successfully');
+      } catch (error) {
+        console.error('❌ Failed to load data:', error);
+      }
+    };
+    loadData();
+  }, [fetchDashboardData, fetchManufacturingOrders, fetchProducts, fetchBOMs, fetchWorkCenters]);
 
   // Calculate KPIs
   const totalOrders = manufacturingOrders.length;

@@ -1,9 +1,8 @@
 import { Request, Response } from 'express';
 import ManufacturingService from '../services/ManufacturingService';
-import { JwtPayload } from '../../../shared/src/types';
 
 interface AuthRequest extends Request {
-    user?: JwtPayload;
+    user?: { user_id: string; role: string };
 }
 
 export class ManufacturingController {
@@ -13,320 +12,206 @@ export class ManufacturingController {
         this.manufacturingService = new ManufacturingService();
     }
 
-    // Manufacturing Orders
-    async createOrder(req: AuthRequest, res: Response): Promise<void> {
+    // Create Manufacturing Order
+    async createOrder(req: Request, res: Response): Promise<void> {
         try {
-            const userId = req.user?.user_id || 'anonymous';
-            const result = await this.manufacturingService.createManufacturingOrder(req.body, userId);
-            
-            if (result.success) {
-                res.status(201).json(result);
-            } else {
-                res.status(400).json(result);
-            }
+            const orderData = req.body;
+            const newOrder = await this.manufacturingService.createManufacturingOrder(orderData);
+            res.status(201).json({
+                success: true,
+                data: newOrder,
+                message: 'Manufacturing order created successfully'
+            });
         } catch (error) {
             console.error('Error creating manufacturing order:', error);
-            res.status(500).json({ success: false, error: 'Internal server error' });
+            res.status(500).json({
+                success: false,
+                error: 'Failed to create manufacturing order',
+                message: error instanceof Error ? error.message : 'Unknown error'
+            });
         }
     }
 
-    async getOrders(req: AuthRequest, res: Response): Promise<void> {
+    // Get Manufacturing Orders
+    async getOrders(req: Request, res: Response): Promise<void> {
         try {
+            const { status, priority, product_id } = req.query;
             const filters = {
-                status: req.query.status as string,
-                priority: req.query.priority as string,
-                assignedTo: req.query.assignedTo as string
+                status: status as string,
+                priority: priority as string,
+                product_id: product_id as string
             };
-
-            const result = await this.manufacturingService.getManufacturingOrders(filters);
             
-            if (result.success) {
-                res.json(result);
-            } else {
-                res.status(400).json(result);
-            }
+            const orders = await this.manufacturingService.getManufacturingOrders(filters);
+            res.status(200).json({
+                success: true,
+                data: orders,
+                message: 'Manufacturing orders retrieved successfully'
+            });
         } catch (error) {
             console.error('Error getting manufacturing orders:', error);
-            res.status(500).json({ success: false, error: 'Internal server error' });
+            res.status(500).json({
+                success: false,
+                error: 'Failed to retrieve manufacturing orders',
+                message: error instanceof Error ? error.message : 'Unknown error'
+            });
         }
     }
 
-    async updateOrder(req: AuthRequest, res: Response): Promise<void> {
+    // Update Manufacturing Order
+    async updateOrder(req: Request, res: Response): Promise<void> {
         try {
             const { id } = req.params;
-            const userId = req.user?.user_id || 'anonymous';
+            const updateData = req.body;
+            const updatedOrder = await this.manufacturingService.updateManufacturingOrder(id, updateData);
             
-            const result = await this.manufacturingService.updateManufacturingOrder(id, req.body, userId);
-            
-            if (result.success) {
-                res.json(result);
-            } else {
-                res.status(400).json(result);
+            if (!updatedOrder) {
+                res.status(404).json({
+                    success: false,
+                    error: 'Manufacturing order not found',
+                    message: `Order with ID ${id} does not exist`
+                });
+                return;
             }
+
+            res.status(200).json({
+                success: true,
+                data: updatedOrder,
+                message: 'Manufacturing order updated successfully'
+            });
         } catch (error) {
             console.error('Error updating manufacturing order:', error);
-            res.status(500).json({ success: false, error: 'Internal server error' });
+            res.status(500).json({
+                success: false,
+                error: 'Failed to update manufacturing order',
+                message: error instanceof Error ? error.message : 'Unknown error'
+            });
         }
     }
 
-    async deleteOrder(req: AuthRequest, res: Response): Promise<void> {
+    // Delete Manufacturing Order
+    async deleteOrder(req: Request, res: Response): Promise<void> {
         try {
             const { id } = req.params;
-            const result = await this.manufacturingService.deleteManufacturingOrder(id);
+            const deleted = await this.manufacturingService.deleteManufacturingOrder(id);
             
-            if (result.success) {
-                res.json(result);
-            } else {
-                res.status(400).json(result);
+            if (!deleted) {
+                res.status(404).json({
+                    success: false,
+                    error: 'Manufacturing order not found',
+                    message: `Order with ID ${id} does not exist`
+                });
+                return;
             }
+
+            res.status(200).json({
+                success: true,
+                message: 'Manufacturing order deleted successfully'
+            });
         } catch (error) {
             console.error('Error deleting manufacturing order:', error);
-            res.status(500).json({ success: false, error: 'Internal server error' });
+            res.status(500).json({
+                success: false,
+                error: 'Failed to delete manufacturing order',
+                message: error instanceof Error ? error.message : 'Unknown error'
+            });
         }
     }
 
-    async getAnalytics(req: AuthRequest, res: Response): Promise<void> {
+    // Get Products
+    async getProducts(req: Request, res: Response): Promise<void> {
         try {
-            const dateRange = {
-                startDate: req.query.startDate as string,
-                endDate: req.query.endDate as string
-            };
+            const products = await this.manufacturingService.getProducts();
+            res.status(200).json({
+                success: true,
+                data: products,
+                message: 'Products retrieved successfully'
+            });
+        } catch (error) {
+            console.error('Error getting products:', error);
+            res.status(500).json({
+                success: false,
+                error: 'Failed to retrieve products',
+                message: error instanceof Error ? error.message : 'Unknown error'
+            });
+        }
+    }
 
-            const result = await this.manufacturingService.getProductionAnalytics(dateRange);
-            
-            if (result.success) {
-                res.json(result);
-            } else {
-                res.status(400).json(result);
-            }
+    // Get BOMs
+    async getBOMs(req: Request, res: Response): Promise<void> {
+        try {
+            const boms = await this.manufacturingService.getBOMs();
+            res.status(200).json({
+                success: true,
+                data: boms,
+                message: 'BOMs retrieved successfully'
+            });
+        } catch (error) {
+            console.error('Error getting BOMs:', error);
+            res.status(500).json({
+                success: false,
+                error: 'Failed to retrieve BOMs',
+                message: error instanceof Error ? error.message : 'Unknown error'
+            });
+        }
+    }
+
+    // Get Work Centers
+    async getWorkCenters(req: Request, res: Response): Promise<void> {
+        try {
+            const workCenters = await this.manufacturingService.getWorkCenters();
+            res.status(200).json({
+                success: true,
+                data: workCenters,
+                message: 'Work centers retrieved successfully'
+            });
+        } catch (error) {
+            console.error('Error getting work centers:', error);
+            res.status(500).json({
+                success: false,
+                error: 'Failed to retrieve work centers',
+                message: error instanceof Error ? error.message : 'Unknown error'
+            });
+        }
+    }
+
+    // Get Analytics
+    async getAnalytics(req: Request, res: Response): Promise<void> {
+        try {
+            const analytics = await this.manufacturingService.getProductionAnalytics();
+            res.status(200).json({
+                success: true,
+                data: analytics,
+                message: 'Production analytics retrieved successfully'
+            });
         } catch (error) {
             console.error('Error getting analytics:', error);
-            res.status(500).json({ success: false, error: 'Internal server error' });
+            res.status(500).json({
+                success: false,
+                error: 'Failed to retrieve analytics',
+                message: error instanceof Error ? error.message : 'Unknown error'
+            });
         }
     }
 
-    // Work Orders
-    async createWorkOrder(req: AuthRequest, res: Response) {
+    // Health Check
+    async healthCheck(req: Request, res: Response): Promise<void> {
         try {
-            const userId = req.user?.user_id || 'anonymous';
-            const result = await this.manufacturingService.createWorkOrder(req.body, userId);
-            
-            if (result.success) {
-                res.status(201).json(result);
-            } else {
-                res.status(400).json(result);
-            }
+            res.status(200).json({
+                success: true,
+                service: 'manufacturing-controller',
+                status: 'healthy',
+                timestamp: new Date().toISOString()
+            });
         } catch (error) {
-            console.error('Error creating work order:', error);
-            res.status(500).json({ success: false, error: 'Internal server error' });
-        }
-    }
-
-    async getOperatorWorkOrders(req: AuthRequest, res: Response) {
-        try {
-            const { operatorId } = req.params;
-            const result = await this.manufacturingService.getWorkOrdersForOperator(operatorId);
-            
-            if (result.success) {
-                res.json(result);
-            } else {
-                res.status(400).json(result);
-            }
-        } catch (error) {
-            console.error('Error getting operator work orders:', error);
-            res.status(500).json({ success: false, error: 'Internal server error' });
-        }
-    }
-
-    async updateWorkOrderStatus(req: AuthRequest, res: Response) {
-        try {
-            const { id } = req.params;
-            const { status, timeLog } = req.body;
-            const userId = req.user?.user_id || 'anonymous';
-
-            const result = await this.manufacturingService.updateWorkOrderStatus(id, status, userId, timeLog);
-            
-            if (result.success) {
-                res.json(result);
-            } else {
-                res.status(400).json(result);
-            }
-        } catch (error) {
-            console.error('Error updating work order status:', error);
-            res.status(500).json({ success: false, error: 'Internal server error' });
-        }
-    }
-
-    async getWorkOrderAnalytics(req: AuthRequest, res: Response) {
-        try {
-            const operatorId = req.query.operatorId as string;
-            const result = await this.manufacturingService.getWorkOrderAnalytics(operatorId);
-            
-            if (result.success) {
-                res.json(result);
-            } else {
-                res.status(400).json(result);
-            }
-        } catch (error) {
-            console.error('Error getting work order analytics:', error);
-            res.status(500).json({ success: false, error: 'Internal server error' });
-        }
-    }
-
-    // BOM Management
-    async createBOM(req: AuthRequest, res: Response) {
-        try {
-            const userId = req.user?.user_id || 'anonymous';
-            const result = await this.manufacturingService.createBOM(req.body, userId);
-            
-            if (result.success) {
-                res.status(201).json(result);
-            } else {
-                res.status(400).json(result);
-            }
-        } catch (error) {
-            console.error('Error creating BOM:', error);
-            res.status(500).json({ success: false, error: 'Internal server error' });
-        }
-    }
-
-    async getBOMByProduct(req: AuthRequest, res: Response) {
-        try {
-            const { productId } = req.params;
-            const result = await this.manufacturingService.getBOMByProduct(productId);
-            
-            if (result.success) {
-                res.json(result);
-            } else {
-                res.status(400).json(result);
-            }
-        } catch (error) {
-            console.error('Error getting BOM by product:', error);
-            res.status(500).json({ success: false, error: 'Internal server error' });
-        }
-    }
-
-    async updateBOM(req: AuthRequest, res: Response) {
-        try {
-            const { id } = req.params;
-            const userId = req.user?.user_id || 'anonymous';
-            
-            const result = await this.manufacturingService.updateBOM(id, req.body, userId);
-            
-            if (result.success) {
-                res.json(result);
-            } else {
-                res.status(400).json(result);
-            }
-        } catch (error) {
-            console.error('Error updating BOM:', error);
-            res.status(500).json({ success: false, error: 'Internal server error' });
-        }
-    }
-
-    // Quality Control
-    async createQualityInspection(req: AuthRequest, res: Response) {
-        try {
-            const userId = req.user?.user_id || 'anonymous';
-            const result = await this.manufacturingService.createQualityInspection(req.body, userId);
-            
-            if (result.success) {
-                res.status(201).json(result);
-            } else {
-                res.status(400).json(result);
-            }
-        } catch (error) {
-            console.error('Error creating quality inspection:', error);
-            res.status(500).json({ success: false, error: 'Internal server error' });
-        }
-    }
-
-    async updateQualityInspection(req: AuthRequest, res: Response) {
-        try {
-            const { id } = req.params;
-            const { result, notes } = req.body;
-            const userId = req.user?.user_id || 'anonymous';
-
-            const updateResult = await this.manufacturingService.updateQualityInspection(id, result, notes, userId);
-            
-            if (updateResult.success) {
-                res.json(updateResult);
-            } else {
-                res.status(400).json(updateResult);
-            }
-        } catch (error) {
-            console.error('Error updating quality inspection:', error);
-            res.status(500).json({ success: false, error: 'Internal server error' });
-        }
-    }
-
-    async getQualityInspections(req: AuthRequest, res: Response) {
-        try {
-            const filters = {
-                status: req.query.status as string,
-                inspectorId: req.query.inspectorId as string,
-                result: req.query.result as string
-            };
-
-            const result = await this.manufacturingService.getQualityInspections(filters);
-            
-            if (result.success) {
-                res.json(result);
-            } else {
-                res.status(400).json(result);
-            }
-        } catch (error) {
-            console.error('Error getting quality inspections:', error);
-            res.status(500).json({ success: false, error: 'Internal server error' });
-        }
-    }
-
-    // Manufacturing Order Status Updates with Notifications
-    async startOrder(req: AuthRequest, res: Response) {
-        try {
-            const { id } = req.params;
-            const result = await this.manufacturingService.startManufacturingOrder(id, req.body);
-            
-            if (result.success) {
-                res.json(result);
-            } else {
-                res.status(400).json(result);
-            }
-        } catch (error) {
-            console.error('Error starting manufacturing order:', error);
-            res.status(500).json({ success: false, error: 'Internal server error' });
-        }
-    }
-
-    async completeOrder(req: AuthRequest, res: Response) {
-        try {
-            const { id } = req.params;
-            const result = await this.manufacturingService.completeManufacturingOrder(id, req.body);
-            
-            if (result.success) {
-                res.json(result);
-            } else {
-                res.status(400).json(result);
-            }
-        } catch (error) {
-            console.error('Error completing manufacturing order:', error);
-            res.status(500).json({ success: false, error: 'Internal server error' });
-        }
-    }
-
-    async cancelOrder(req: AuthRequest, res: Response) {
-        try {
-            const { id } = req.params;
-            const result = await this.manufacturingService.cancelManufacturingOrder(id, req.body);
-            
-            if (result.success) {
-                res.json(result);
-            } else {
-                res.status(400).json(result);
-            }
-        } catch (error) {
-            console.error('Error cancelling manufacturing order:', error);
-            res.status(500).json({ success: false, error: 'Internal server error' });
+            console.error('Health check failed:', error);
+            res.status(503).json({
+                success: false,
+                service: 'manufacturing-controller',
+                status: 'unhealthy',
+                timestamp: new Date().toISOString(),
+                error: error instanceof Error ? error.message : 'Unknown error'
+            });
         }
     }
 }

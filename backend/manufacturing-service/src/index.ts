@@ -5,6 +5,7 @@ import morgan from 'morgan';
 import dotenv from 'dotenv';
 
 // Import routes
+import manufacturingRoutes from './routes/manufacturing';
 import manufacturingOrderRoutes from './routes/manufacturingOrders';
 import workOrderRoutes from './routes/workOrders';
 import bomRoutes from './routes/bom';
@@ -49,6 +50,7 @@ app.get('/health', async (req: Request, res: Response) => {
 });
 
 // API Routes
+app.use('/api/manufacturing', manufacturingRoutes);
 app.use('/api/manufacturing-orders', manufacturingOrderRoutes);
 app.use('/api/work-orders', workOrderRoutes);
 app.use('/api/bom', bomRoutes);
@@ -88,6 +90,17 @@ process.on('SIGINT', () => {
 app.listen(PORT, () => {
     console.log(`🏭 Manufacturing Service started successfully on port ${PORT}`);
     console.log(`📊 Manufacturing API endpoints:`);
+    console.log(`   Main Manufacturing API:`);
+    console.log(`   - POST   /api/manufacturing/orders      - Create manufacturing order`);
+    console.log(`   - GET    /api/manufacturing/orders      - Get manufacturing orders`);
+    console.log(`   - PUT    /api/manufacturing/orders/:id  - Update manufacturing order`);
+    console.log(`   - DELETE /api/manufacturing/orders/:id  - Delete manufacturing order`);
+    console.log(`   - GET    /api/manufacturing/products    - Get products`);
+    console.log(`   - GET    /api/manufacturing/boms        - Get BOMs`);
+    console.log(`   - GET    /api/manufacturing/work-centers - Get work centers`);
+    console.log(`   - GET    /api/manufacturing/analytics   - Get production analytics`);
+    console.log(`   - GET    /api/manufacturing/health      - Manufacturing health check`);
+    console.log(`   Legacy Routes:`);
     console.log(`   - POST   /api/manufacturing-orders     - Create manufacturing order`);
     console.log(`   - GET    /api/manufacturing-orders     - Get manufacturing orders`);
     console.log(`   - PUT    /api/manufacturing-orders/:id - Update manufacturing order`);

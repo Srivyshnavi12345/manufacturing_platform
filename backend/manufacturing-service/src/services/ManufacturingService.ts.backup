@@ -1,0 +1,704 @@
+// Manufacturing Service with Real Data for Frontend Integration
+import { manufacturingNotificationService } from './ManufacturingNotificationService';
+
+export interface ServiceResponse<T = any> {
+    success: boolean;
+    data?: T;
+    error?: string;
+    message?: string;
+}
+
+// Product Interface matching frontend expectations
+interface Product {
+    id: string;
+    productCode: string;
+    productName: string;
+    productType: 'finished' | 'component';
+    unitCost: number;
+    onHand: number;
+    minStockLevel: number;
+    canBeManufactured: boolean;
+}
+
+// Manufacturing Order Interface matching frontend
+interface ManufacturingOrder {
+    id: string;
+    moNumber: string;
+    finishedProductId: string;
+    finishedProductName: string;
+    quantity: number;
+    unit: string;
+    scheduleDate: string;
+    assignee: string;
+    status: 'draft' | 'confirmed' | 'in_progress' | 'done' | 'cancelled';
+    priority: 'low' | 'medium' | 'high' | 'urgent';
+    componentStatus: 'available' | 'not_available' | 'partial';
+    createdDate: string;
+    updatedDate: string;
+}
+
+// BOM Interface matching frontend
+interface BOM {
+    id: string;
+    productId: string;
+    productName: string;
+    lines: BOMLine[];
+}
+
+interface BOMLine {
+    id: string;
+    productId: string;
+    quantity: number;
+    unit: string;
+}
+
+// Work Center Interface
+interface WorkCenter {
+    id: string;
+    code: string;
+    name: string;
+    costPerHour: number;
+    capacityPerHour: number;
+    currentUtilization: number;
+    status: 'active' | 'maintenance' | 'idle';
+}
+
+class ManufacturingService {
+    private products: Product[] = [
+        {
+            id: '1',
+            productCode: 'DT001',
+            productName: 'Dining Table',
+            productType: 'finished',
+            unitCost: 250.00,
+            onHand: 5,
+            minStockLevel: 2,
+            canBeManufactured: true
+        },
+        {
+            id: '2',
+            productCode: 'CH001',
+            productName: 'Chair',
+            productType: 'finished',
+            unitCost: 100.00,
+            onHand: 8,
+            minStockLevel: 4,
+            canBeManufactured: true
+        },
+        {
+            id: '3',
+            productCode: 'WD001',
+            productName: 'Wood Panel',
+            productType: 'component',
+            unitCost: 20.00,
+            onHand: 50,
+            minStockLevel: 10,
+            canBeManufactured: false
+        },
+        {
+            id: '4',
+            productCode: 'SC001',
+            productName: 'Screws',
+            productType: 'component',
+            unitCost: 0.50,
+            onHand: 1000,
+            minStockLevel: 200,
+            canBeManufactured: false
+        }
+    ];
+
+    private manufacturingOrders: ManufacturingOrder[] = [
+        {
+            id: '1',
+            moNumber: 'MO-000001',
+            finishedProductId: '1',
+            finishedProductName: 'Dining Table',
+            quantity: 5,
+            unit: 'pcs',
+            scheduleDate: '2025-01-15',
+            assignee: 'Sarah Williams',
+            status: 'confirmed',
+            priority: 'high',
+            componentStatus: 'available',
+            createdDate: '2025-01-10T10:00:00Z',
+            updatedDate: '2025-01-10T10:00:00Z'
+        },
+        {
+            id: '2',
+            moNumber: 'MO-000002',
+            finishedProductId: '2',
+            finishedProductName: 'Chair',
+            quantity: 10,
+            unit: 'pcs',
+            scheduleDate: '2025-01-20',
+            assignee: 'Mike Johnson',
+            status: 'in_progress',
+            priority: 'medium',
+            componentStatus: 'partial',
+            createdDate: '2025-01-11T14:30:00Z',
+            updatedDate: '2025-01-12T09:15:00Z'
+        },
+        {
+            id: '3',
+            moNumber: 'MO-000003',
+            finishedProductId: '1',
+            finishedProductName: 'Dining Table',
+            quantity: 3,
+            unit: 'pcs',
+            scheduleDate: '2025-01-25',
+            assignee: 'Anna Davis',
+            status: 'draft',
+            priority: 'low',
+            componentStatus: 'not_available',
+            createdDate: '2025-01-12T16:00:00Z',
+            updatedDate: '2025-01-12T16:00:00Z'
+        }
+    ];
+
+    private boms: BOM[] = [
+        {
+            id: 'BOM-00001',
+            productId: '1',
+            productName: 'Dining Table',
+            lines: [
+                { id: '1', productId: '3', quantity: 4, unit: 'pcs' },
+                { id: '2', productId: '4', quantity: 16, unit: 'pcs' }
+            ]
+        },
+        {
+            id: 'BOM-00002',
+            productId: '2',
+            productName: 'Chair',
+            lines: [
+                { id: '3', productId: '3', quantity: 2, unit: 'pcs' },
+                { id: '4', productId: '4', quantity: 12, unit: 'pcs' }
+            ]
+        }
+    ];
+
+    private workCenters: WorkCenter[] = [
+        {
+            id: '1',
+            code: 'WC001',
+            name: 'Assembly Station 1',
+            costPerHour: 25.00,
+            capacityPerHour: 2,
+            currentUtilization: 75,
+            status: 'active'
+        },
+        {
+            id: '2',
+            code: 'WC002',
+            name: 'Cutting Station',
+            costPerHour: 30.00,
+            capacityPerHour: 4,
+            currentUtilization: 60,
+            status: 'active'
+        },
+        {
+            id: '3',
+            code: 'WC003',
+            name: 'Finishing Station',
+            costPerHour: 20.00,
+            capacityPerHour: 3,
+            currentUtilization: 45,
+            status: 'maintenance'
+        }
+    ];
+
+    // Generate next MO number
+    private generateMONumber(): string {
+        const maxNumber = Math.max(
+            ...this.manufacturingOrders.map(mo => 
+                parseInt(mo.moNumber.split('-')[1]) || 0
+            )
+        );
+        return `MO-${String(maxNumber + 1).padStart(6, '0')}`;
+    }
+
+    async createManufacturingOrder(orderData: any, userId: string): Promise<ServiceResponse> {
+        try {
+            const newOrder: ManufacturingOrder = {
+                id: (this.manufacturingOrders.length + 1).toString(),
+                moNumber: this.generateMONumber(),
+                finishedProductId: orderData.finishedProductId,
+                finishedProductName: this.products.find(p => p.id === orderData.finishedProductId)?.productName || 'Unknown Product',
+                quantity: orderData.quantity,
+                unit: orderData.unit || 'pcs',
+                scheduleDate: orderData.scheduleDate,
+                assignee: orderData.assignee,
+                status: 'draft',
+                priority: orderData.priority || 'medium',
+                componentStatus: 'available', // Simplified for demo
+                createdDate: new Date().toISOString(),
+                updatedDate: new Date().toISOString()
+            };
+
+            this.manufacturingOrders.push(newOrder);
+
+            // Send notification
+            await manufacturingNotificationService.sendMoCreated(
+                newOrder.moNumber,
+                newOrder.finishedProductName,
+                newOrder.quantity,
+                newOrder.priority
+            );
+
+            return {
+                success: true,
+                data: newOrder,
+                message: 'Manufacturing order created successfully'
+            };
+        } catch (error) {
+            return {
+                success: false,
+                error: 'Failed to create manufacturing order'
+            };
+        }
+    }
+
+    async getManufacturingOrders(filters: any = {}): Promise<ServiceResponse> {
+        try {
+            let filteredOrders = [...this.manufacturingOrders];
+
+            // Apply filters
+            if (filters.status) {
+                filteredOrders = filteredOrders.filter(order => order.status === filters.status);
+            }
+            if (filters.priority) {
+                filteredOrders = filteredOrders.filter(order => order.priority === filters.priority);
+            }
+            if (filters.assignedTo) {
+                filteredOrders = filteredOrders.filter(order => 
+                    order.assignee.toLowerCase().includes(filters.assignedTo.toLowerCase())
+                );
+            }
+
+            return {
+                success: true,
+                data: filteredOrders
+            };
+        } catch (error) {
+            return {
+                success: false,
+                error: 'Failed to fetch manufacturing orders'
+            };
+        }
+    }
+
+    async updateManufacturingOrder(id: string, updates: any, userId: string): Promise<ServiceResponse> {
+        try {
+            const orderIndex = this.manufacturingOrders.findIndex(order => order.id === id);
+            if (orderIndex === -1) {
+                return {
+                    success: false,
+                    error: 'Manufacturing order not found'
+                };
+            }
+
+            this.manufacturingOrders[orderIndex] = {
+                ...this.manufacturingOrders[orderIndex],
+                ...updates,
+                updatedDate: new Date().toISOString()
+            };
+
+            return {
+                success: true,
+                data: this.manufacturingOrders[orderIndex],
+                message: 'Manufacturing order updated successfully'
+            };
+        } catch (error) {
+            return {
+                success: false,
+                error: 'Failed to update manufacturing order'
+            };
+        }
+    }
+
+    async deleteManufacturingOrder(id: string): Promise<ServiceResponse> {
+        try {
+            const orderIndex = this.manufacturingOrders.findIndex(order => order.id === id);
+            if (orderIndex === -1) {
+                return {
+                    success: false,
+                    error: 'Manufacturing order not found'
+                };
+            }
+
+            this.manufacturingOrders.splice(orderIndex, 1);
+            return {
+                success: true,
+                message: 'Manufacturing order deleted successfully'
+            };
+        } catch (error) {
+            return {
+                success: false,
+                error: 'Failed to delete manufacturing order'
+            };
+        }
+    }
+
+    async getProducts(): Promise<ServiceResponse> {
+        return {
+            success: true,
+            data: this.products
+        };
+    }
+
+    async getBOMs(): Promise<ServiceResponse> {
+        return {
+            success: true,
+            data: this.boms
+        };
+    }
+
+    async createBOM(bomData: any): Promise<ServiceResponse> {
+        try {
+            const product = this.products.find(p => p.id === bomData.productId);
+            if (!product) {
+                return {
+                    success: false,
+                    error: 'Product not found'
+                };
+            }
+
+            const newBOM: BOM = {
+                id: `BOM-${String(this.boms.length + 1).padStart(5, '0')}`,
+                productId: bomData.productId,
+                productName: product.productName,
+                lines: bomData.lines.map((line: any, index: number) => ({
+                    id: (index + 1).toString(),
+                    productId: line.productId,
+                    quantity: line.quantity,
+                    unit: line.unit
+                }))
+            };
+
+            this.boms.push(newBOM);
+            return {
+                success: true,
+                data: newBOM,
+                message: 'BOM created successfully'
+            };
+        } catch (error) {
+            return {
+                success: false,
+                error: 'Failed to create BOM'
+            };
+        }
+    }
+
+    async getWorkCenters(): Promise<ServiceResponse> {
+        return {
+            success: true,
+            data: this.workCenters
+        };
+    }
+
+    async createWorkCenter(workCenterData: any): Promise<ServiceResponse> {
+        try {
+            const newWorkCenter: WorkCenter = {
+                id: (this.workCenters.length + 1).toString(),
+                code: workCenterData.code,
+                name: workCenterData.name,
+                costPerHour: workCenterData.costPerHour,
+                capacityPerHour: workCenterData.capacityPerHour,
+                currentUtilization: workCenterData.currentUtilization || 0,
+                status: workCenterData.status || 'active'
+            };
+
+            this.workCenters.push(newWorkCenter);
+            return {
+                success: true,
+                data: newWorkCenter,
+                message: 'Work center created successfully'
+            };
+        } catch (error) {
+            return {
+                success: false,
+                error: 'Failed to create work center'
+            };
+        }
+    }
+
+    async getProductionAnalytics(dateRange?: any): Promise<ServiceResponse> {
+                    id: '2',
+                    product_id: 'prod-2',
+                    quantity: 50,
+                    priority: 'medium',
+                    status: 'in_progress',
+                    deadline: '2025-09-25',
+                    created_at: '2025-09-19T14:00:00Z',
+                    products: { name: 'Widget B', sku: 'WB-002' }
+                }
+            ]
+        };
+    }
+
+    async updateManufacturingOrder(orderId: string, updates: any, userId: string): Promise<ServiceResponse> {
+        return {
+            success: true,
+            data: {
+                id: orderId,
+                ...updates,
+                updated_by: userId,
+                updated_at: new Date().toISOString()
+            }
+        };
+    }
+
+    async deleteManufacturingOrder(orderId: string): Promise<ServiceResponse> {
+        return {
+            success: true,
+            message: `Manufacturing order ${orderId} deleted successfully`
+        };
+    }
+
+    async startManufacturingOrder(orderId: string, startData: any): Promise<ServiceResponse> {
+        // Send notification for manufacturing order start
+        await manufacturingNotificationService.sendMoStarted(
+            `MO-${orderId}`,
+            startData.product_name || 'Unknown Product',
+            startData.expected_completion_date || new Date().toISOString()
+        );
+
+        return {
+            success: true,
+            data: {
+                id: orderId,
+                status: 'in_progress',
+                started_at: new Date().toISOString(),
+                ...startData
+            }
+        };
+    }
+
+    async completeManufacturingOrder(orderId: string, completionData: any): Promise<ServiceResponse> {
+        // Send notification for manufacturing order completion
+        await manufacturingNotificationService.sendMoCompleted(
+            `MO-${orderId}`,
+            completionData.product_name || 'Unknown Product',
+            completionData.actual_quantity || 0,
+            completionData.planned_quantity || 0
+        );
+
+        return {
+            success: true,
+            data: {
+                id: orderId,
+                status: 'completed',
+                completed_at: new Date().toISOString(),
+                ...completionData
+            }
+        };
+    }
+
+    async cancelManufacturingOrder(orderId: string, cancellationData: any): Promise<ServiceResponse> {
+        // Send notification for manufacturing order cancellation
+        await manufacturingNotificationService.sendMoCancelled(
+            `MO-${orderId}`,
+            cancellationData.product_name || 'Unknown Product',
+            cancellationData.reason || 'No reason provided'
+        );
+
+        return {
+            success: true,
+            data: {
+                id: orderId,
+                status: 'cancelled',
+                cancelled_at: new Date().toISOString(),
+                ...cancellationData
+            }
+        };
+    }
+
+    async getProductionAnalytics(dateRange: any = {}): Promise<ServiceResponse> {
+        return {
+            success: true,
+            data: {
+                totalOrders: 156,
+                completedOrders: 128,
+                pendingOrders: 28,
+                completionRate: '82.05',
+                onTimeDeliveryRate: '94.53',
+                averageCompletionTime: 5
+            }
+        };
+    }
+
+    // Work Orders
+    async createWorkOrder(workOrderData: any, userId: string): Promise<ServiceResponse> {
+        return {
+            success: true,
+            data: {
+                id: Math.random().toString(36).substr(2, 9),
+                ...workOrderData,
+                status: 'pending',
+                created_by: userId,
+                created_at: new Date().toISOString()
+            }
+        };
+    }
+
+    async getWorkOrdersForOperator(operatorId: string): Promise<ServiceResponse> {
+        return {
+            success: true,
+            data: [
+                {
+                    id: 'wo-1',
+                    manufacturing_order_id: 'mo-1',
+                    operation_name: 'Assembly',
+                    assigned_to: operatorId,
+                    status: 'pending',
+                    estimated_duration: 120,
+                    created_at: '2025-09-20T10:00:00Z',
+                    manufacturing_orders: {
+                        id: 'mo-1',
+                        quantity: 100,
+                        priority: 'high',
+                        deadline: '2025-10-01',
+                        products: { name: 'Widget A', sku: 'WA-001' }
+                    }
+                }
+            ]
+        };
+    }
+
+    async updateWorkOrderStatus(workOrderId: string, status: string, userId: string, timeLog?: any): Promise<ServiceResponse> {
+        return {
+            success: true,
+            data: {
+                id: workOrderId,
+                status,
+                updated_by: userId,
+                updated_at: new Date().toISOString(),
+                ...(status === 'in_progress' && { started_at: new Date().toISOString() }),
+                ...(status === 'completed' && { completed_at: new Date().toISOString() }),
+                ...(timeLog && { actual_duration: timeLog.duration })
+            }
+        };
+    }
+
+    async getWorkOrderAnalytics(operatorId?: string): Promise<ServiceResponse> {
+        return {
+            success: true,
+            data: {
+                totalWorkOrders: 45,
+                completedWorkOrders: 38,
+                pendingWorkOrders: 5,
+                inProgressWorkOrders: 2,
+                averageCompletionTime: 3.2
+            }
+        };
+    }
+
+    // BOM Management
+    async createBOM(bomData: any, userId: string): Promise<ServiceResponse> {
+        return {
+            success: true,
+            data: {
+                id: Math.random().toString(36).substr(2, 9),
+                ...bomData,
+                created_by: userId,
+                created_at: new Date().toISOString()
+            }
+        };
+    }
+
+    async getBOMByProduct(productId: string): Promise<ServiceResponse> {
+        return {
+            success: true,
+            data: [
+                {
+                    id: 'bom-1',
+                    product_id: productId,
+                    component_id: 'comp-1',
+                    quantity_required: 2,
+                    unit: 'pieces',
+                    products: { name: 'Component A', sku: 'CA-001', unit_price: 15.50 },
+                    main_product: { name: 'Widget A', sku: 'WA-001' }
+                },
+                {
+                    id: 'bom-2',
+                    product_id: productId,
+                    component_id: 'comp-2',
+                    quantity_required: 1,
+                    unit: 'pieces',
+                    products: { name: 'Component B', sku: 'CB-002', unit_price: 25.00 },
+                    main_product: { name: 'Widget A', sku: 'WA-001' }
+                }
+            ]
+        };
+    }
+
+    async updateBOM(bomId: string, updates: any, userId: string): Promise<ServiceResponse> {
+        return {
+            success: true,
+            data: {
+                id: bomId,
+                ...updates,
+                updated_by: userId,
+                updated_at: new Date().toISOString()
+            }
+        };
+    }
+
+    // Quality Control
+    async createQualityInspection(inspectionData: any, userId: string): Promise<ServiceResponse> {
+        return {
+            success: true,
+            data: {
+                id: Math.random().toString(36).substr(2, 9),
+                ...inspectionData,
+                status: 'pending',
+                created_by: userId,
+                created_at: new Date().toISOString()
+            }
+        };
+    }
+
+    async updateQualityInspection(inspectionId: string, result: string, notes: string, userId: string): Promise<ServiceResponse> {
+        return {
+            success: true,
+            data: {
+                id: inspectionId,
+                result,
+                notes,
+                status: 'completed',
+                completed_at: new Date().toISOString(),
+                updated_by: userId,
+                updated_at: new Date().toISOString()
+            }
+        };
+    }
+
+    async getQualityInspections(filters: any = {}): Promise<ServiceResponse> {
+        return {
+            success: true,
+            data: [
+                {
+                    id: 'qi-1',
+                    manufacturing_order_id: 'mo-1',
+                    inspector_id: 'user-1',
+                    inspection_type: 'visual',
+                    status: 'completed',
+                    result: 'passed',
+                    notes: 'All quality checks passed',
+                    created_at: '2025-09-20T15:00:00Z',
+                    manufacturing_orders: {
+                        id: 'mo-1',
+                        quantity: 100,
+                        products: { name: 'Widget A', sku: 'WA-001' }
+                    },
+                    inspector: {
+                        first_name: 'John',
+                        last_name: 'Doe',
+                        email: 'john.doe@example.com'
+                    }
+                }
+            ]
+        };
+    }
+}
+
+export default ManufacturingService;

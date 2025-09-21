@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useManufacturingStore } from '@/store/manufacturingStore';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -14,7 +14,9 @@ import {
   Edit,
   Wrench,
   AlertTriangle,
-  CheckCircle,Plus
+  CheckCircle,
+  Plus,
+  Loader2
 } from 'lucide-react';
 import {
   Dialog,
@@ -27,7 +29,13 @@ import {
 import { toast } from 'sonner';
 
 const WorkCenters: React.FC = () => {
-  const { workCenters, updateWorkCenter, createWorkCenter } = useManufacturingStore();
+  const { workCenters, updateWorkCenter, createWorkCenter, fetchWorkCenters, isLoading } = useManufacturingStore();
+
+  // Load work centers when component mounts
+  useEffect(() => {
+    console.log('🏭 Loading Work Centers...');
+    fetchWorkCenters();
+  }, []); // Empty dependency array to run only once on mount
   const [editingCenter, setEditingCenter] = useState<string | null>(null);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [formData, setFormData] = useState({
@@ -311,7 +319,19 @@ const WorkCenters: React.FC = () => {
 
       {/* Work Centers Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {workCenters.map((center) => (
+        {isLoading ? (
+          <div className="col-span-full flex items-center justify-center py-12">
+            <div className="flex items-center space-x-2">
+              <Loader2 className="h-6 w-6 animate-spin text-primary" />
+              <span className="text-muted-foreground">Loading work centers...</span>
+            </div>
+          </div>
+        ) : workCenters.length === 0 ? (
+          <div className="col-span-full text-center py-12 text-muted-foreground">
+            No work centers found
+          </div>
+        ) : (
+          workCenters.map((center) => (
           <Card key={center.id} className="hover:shadow-lg transition-shadow">
             <CardHeader className="pb-3">
               <div className="flex items-center justify-between">
@@ -457,7 +477,8 @@ const WorkCenters: React.FC = () => {
               </div>
             </CardContent>
           </Card>
-        ))}
+        ))
+        )}
       </div>
     </div>
   );

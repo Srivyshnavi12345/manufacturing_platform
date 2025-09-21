@@ -1,12 +1,18 @@
 import express from 'express';
-import { ManufacturingController } from '../controllers/manufacturingController';
 
 const router: express.Router = express.Router();
-const controller = new ManufacturingController();
 
-// Quality Inspection Routes
-router.post('/', controller.createQualityInspection.bind(controller));
-router.put('/:id', controller.updateQualityInspection.bind(controller));
-router.get('/', controller.getQualityInspections.bind(controller));
+// Quality Inspection Routes - Placeholder implementations
+router.post('/', (req, res) => {
+    res.json({ success: true, message: 'Quality inspection creation not implemented yet' });
+});
+
+router.put('/:id', (req, res) => {
+    res.json({ success: true, message: 'Quality inspection update not implemented yet' });
+});
+
+router.get('/', (req, res) => {
+    res.json({ success: true, data: [], message: 'Quality inspections not implemented yet' });
+});
 
 export default router;
