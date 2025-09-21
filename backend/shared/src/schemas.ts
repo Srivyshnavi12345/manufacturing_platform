@@ -1,9 +1,9 @@
 import { z } from 'zod';
 import { 
-  UserRole, 
+  UserRoleEnum, 
   ProductType, 
-  ManufacturingOrderState, 
-  WorkOrderState, 
+  ManufacturingOrderStateEnum, 
+  WorkOrderStateEnum, 
   LocationType, 
   MoveType, 
   MoveState 
@@ -14,7 +14,7 @@ export const userSchema = z.object({
   id: z.string().uuid(),
   email: z.string().email(),
   password_hash: z.string(),
-  role: z.nativeEnum(UserRole),
+  role: z.nativeEnum(UserRoleEnum),
   work_center_id: z.string().uuid().optional(),
   created_at: z.date(),
   updated_at: z.date()
@@ -23,7 +23,7 @@ export const userSchema = z.object({
 export const createUserSchema = z.object({
   email: z.string().email(),
   password: z.string().min(8).max(128),
-  role: z.nativeEnum(UserRole),
+  role: z.nativeEnum(UserRoleEnum),
   work_center_id: z.string().uuid().optional()
 });
 
@@ -93,7 +93,7 @@ export const manufacturingOrderSchema = z.object({
   id: z.string().uuid(),
   product_id: z.string().uuid(),
   quantity_to_produce: z.number().min(0.001),
-  state: z.nativeEnum(ManufacturingOrderState),
+  state: z.nativeEnum(ManufacturingOrderStateEnum),
   priority: z.number().min(1).max(10),
   planned_start_date: z.date().optional(),
   planned_end_date: z.date().optional(),
@@ -117,7 +117,7 @@ export const createManufacturingOrderSchema = z.object({
 });
 
 export const updateManufacturingOrderStateSchema = z.object({
-  state: z.nativeEnum(ManufacturingOrderState)
+  state: z.nativeEnum(ManufacturingOrderStateEnum)
 });
 
 // Work Order Validation Schemas
@@ -127,7 +127,7 @@ export const workOrderSchema = z.object({
   operation_id: z.string().uuid(),
   work_center_id: z.string().uuid(),
   sequence: z.number().min(1),
-  state: z.nativeEnum(WorkOrderState),
+  state: z.nativeEnum(WorkOrderStateEnum),
   planned_start: z.date().optional(),
   planned_end: z.date().optional(),
   actual_start: z.date().optional(),
@@ -138,7 +138,7 @@ export const workOrderSchema = z.object({
 });
 
 export const updateWorkOrderStatusSchema = z.object({
-  state: z.nativeEnum(WorkOrderState),
+  state: z.nativeEnum(WorkOrderStateEnum),
   notes: z.string().max(1000).optional()
 });
 
@@ -219,7 +219,7 @@ export const paginationSchema = z.object({
 });
 
 export const manufacturingOrderFiltersSchema = z.object({
-  state: z.array(z.nativeEnum(ManufacturingOrderState)).optional(),
+  state: z.array(z.nativeEnum(ManufacturingOrderStateEnum)).optional(),
   priority: z.array(z.number().min(1).max(10)).optional(),
   created_after: z.date().optional(),
   created_before: z.date().optional(),
@@ -227,7 +227,7 @@ export const manufacturingOrderFiltersSchema = z.object({
 });
 
 export const workOrderFiltersSchema = z.object({
-  state: z.array(z.nativeEnum(WorkOrderState)).optional(),
+  state: z.array(z.nativeEnum(WorkOrderStateEnum)).optional(),
   work_center_id: z.string().uuid().optional(),
   assigned_operator_id: z.string().uuid().optional(),
   planned_start_after: z.date().optional(),
@@ -259,7 +259,7 @@ export const paginatedResponseSchema = z.object({
 export const jwtPayloadSchema = z.object({
   user_id: z.string().uuid(),
   email: z.string().email(),
-  role: z.nativeEnum(UserRole),
+  role: z.nativeEnum(UserRoleEnum),
   permissions: z.array(z.string()),
   work_center_id: z.string().uuid().optional(),
   iat: z.number(),

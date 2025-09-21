@@ -1,18 +1,14 @@
 import { Request, Response } from 'express';
 import { mockInventoryService } from '../services/InventoryService';
+import { JwtPayload } from '../../../shared/src/types';
 
 interface AuthRequest extends Request {
-    user?: {
-        id: string;
-        email: string;
-        role: string;
-        permissions?: string[];
-    };
+    user?: JwtPayload;
 }
 
 export class SimpleInventoryController {
     // Get all inventory items with optional filters
-    async getInventoryItems(req: AuthRequest, res: Response) {
+    async getInventoryItems(req: AuthRequest, res: Response): Promise<void> {
         try {
             const filters = {
                 category: req.query.category as string,
@@ -34,7 +30,7 @@ export class SimpleInventoryController {
     }
 
     // Get single inventory item
-    async getInventoryItem(req: AuthRequest, res: Response) {
+    async getInventoryItem(req: AuthRequest, res: Response): Promise<void> {
         try {
             const { id } = req.params;
             const result = await mockInventoryService.getInventoryItem(id);
@@ -51,10 +47,10 @@ export class SimpleInventoryController {
     }
 
     // Update inventory item
-    async updateInventoryItem(req: AuthRequest, res: Response) {
+    async updateInventoryItem(req: AuthRequest, res: Response): Promise<void> {
         try {
             const { id } = req.params;
-            const userId = req.user?.id || 'anonymous';
+            const userId = req.user?.user_id || 'anonymous';
             
             const result = await mockInventoryService.updateStock(id, req.body, userId);
             
@@ -70,7 +66,7 @@ export class SimpleInventoryController {
     }
 
     // Get stock movements
-    async getStockMovements(req: AuthRequest, res: Response) {
+    async getStockMovements(req: AuthRequest, res: Response): Promise<void> {
         try {
             const filters = {
                 productId: req.query.productId as string,
@@ -93,9 +89,9 @@ export class SimpleInventoryController {
     }
 
     // Create stock movement
-    async createStockMovement(req: AuthRequest, res: Response) {
+    async createStockMovement(req: AuthRequest, res: Response): Promise<void> {
         try {
-            const userId = req.user?.id || 'anonymous';
+            const userId = req.user?.user_id || 'anonymous';
             const movementData = {
                 ...req.body,
                 userId
@@ -115,7 +111,7 @@ export class SimpleInventoryController {
     }
 
     // Get stock alerts
-    async getStockAlerts(req: AuthRequest, res: Response) {
+    async getStockAlerts(_req: AuthRequest, res: Response): Promise<void> {
         try {
             const result = await mockInventoryService.getStockAlerts();
             
@@ -131,10 +127,10 @@ export class SimpleInventoryController {
     }
 
     // Acknowledge stock alert
-    async acknowledgeAlert(req: AuthRequest, res: Response) {
+    async acknowledgeAlert(req: AuthRequest, res: Response): Promise<void> {
         try {
             const { id } = req.params;
-            const userId = req.user?.id || 'anonymous';
+            const userId = req.user?.user_id || 'anonymous';
             
             const result = await mockInventoryService.acknowledgeAlert(id, userId);
             
@@ -150,7 +146,7 @@ export class SimpleInventoryController {
     }
 
     // Get warehouses
-    async getWarehouses(req: AuthRequest, res: Response) {
+    async getWarehouses(_req: AuthRequest, res: Response): Promise<void> {
         try {
             const result = await mockInventoryService.getWarehouses();
             
@@ -166,7 +162,7 @@ export class SimpleInventoryController {
     }
 
     // Get inventory analytics
-    async getInventoryAnalytics(req: AuthRequest, res: Response) {
+    async getInventoryAnalytics(_req: AuthRequest, res: Response): Promise<void> {
         try {
             const result = await mockInventoryService.getInventoryAnalytics();
             

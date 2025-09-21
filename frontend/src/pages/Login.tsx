@@ -16,7 +16,7 @@ const Login: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
 
   if (isAuthenticated) {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to="/app/dashboard" replace />;
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -59,11 +59,11 @@ const Login: React.FC = () => {
               )}
 
               <div className="space-y-2">
-                <Label htmlFor="loginId">Login ID</Label>
+                <Label htmlFor="loginId">Email or Login ID</Label>
                 <Input
                   id="loginId"
                   type="text"
-                  placeholder="Enter your Login ID"
+                  placeholder="Enter your email or login ID"
                   value={loginId}
                   onChange={(e) => setLoginId(e.target.value)}
                   required

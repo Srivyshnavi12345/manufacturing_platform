@@ -41,23 +41,23 @@ app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 
 // Inventory Routes
-app.get('/api/inventory', inventoryController.getInventoryItems);
-app.get('/api/inventory/:id', inventoryController.getInventoryItem);
-app.put('/api/inventory/:id', inventoryController.updateInventoryItem);
+app.get('/api/inventory', inventoryController.getInventoryItems.bind(inventoryController));
+app.get('/api/inventory/:id', inventoryController.getInventoryItem.bind(inventoryController));
+app.put('/api/inventory/:id', inventoryController.updateInventoryItem.bind(inventoryController));
 
 // Stock Movement Routes
-app.get('/api/stock-movements', inventoryController.getStockMovements);
-app.post('/api/stock-movements', inventoryController.createStockMovement);
+app.get('/api/stock-movements', inventoryController.getStockMovements.bind(inventoryController));
+app.post('/api/stock-movements', inventoryController.createStockMovement.bind(inventoryController));
 
 // Alert Routes
-app.get('/api/alerts', inventoryController.getStockAlerts);
-app.put('/api/alerts/:id/acknowledge', inventoryController.acknowledgeAlert);
+app.get('/api/alerts', inventoryController.getStockAlerts.bind(inventoryController));
+app.put('/api/alerts/:id/acknowledge', inventoryController.acknowledgeAlert.bind(inventoryController));
 
 // Warehouse Routes
-app.get('/api/warehouses', inventoryController.getWarehouses);
+app.get('/api/warehouses', inventoryController.getWarehouses.bind(inventoryController));
 
 // Analytics Routes
-app.get('/api/analytics', inventoryController.getInventoryAnalytics);
+app.get('/api/analytics', inventoryController.getInventoryAnalytics.bind(inventoryController));
 
 // Health check
 app.get('/health', (_req, res) => {

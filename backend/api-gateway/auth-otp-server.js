@@ -290,7 +290,7 @@ app.get('/health', (req, res) => {
 // Register endpoint
 app.post('/api/auth/register', async (req, res) => {
   try {
-    const { email, password, firstName, lastName, role = 'operator' } = req.body;
+    const { email, password, firstName, lastName, loginId, role = 'operator' } = req.body;
 
     if (!email || !password || !firstName || !lastName) {
       return res.status(400).json({
@@ -300,12 +300,18 @@ app.post('/api/auth/register', async (req, res) => {
       });
     }
 
-    const existingUser = users.find(u => u.email.toLowerCase() === email.toLowerCase());
+    // Generate loginId if not provided (from firstName + random number)
+    const userLoginId = loginId || `${firstName.toLowerCase()}${Math.floor(Math.random() * 1000)}`;
+
+    const existingUser = users.find(u => 
+      u.email.toLowerCase() === email.toLowerCase() ||
+      (u.loginId && u.loginId.toLowerCase() === userLoginId.toLowerCase())
+    );
     if (existingUser) {
       return res.status(409).json({
         success: false,
         error: 'User already exists',
-        message: 'A user with this email already exists'
+        message: 'A user with this email or login ID already exists'
       });
     }
 
@@ -314,6 +320,7 @@ app.post('/api/auth/register', async (req, res) => {
     const newUser = {
       id: crypto.randomUUID(),
       email: email.toLowerCase(),
+      loginId: userLoginId,
       password: hashedPassword,
       firstName,
       lastName,
@@ -340,6 +347,7 @@ app.post('/api/auth/register', async (req, res) => {
         user: {
           id: newUser.id,
           email: newUser.email,
+          loginId: newUser.loginId,
           firstName: newUser.firstName,
           lastName: newUser.lastName,
           role: newUser.role,
@@ -364,22 +372,28 @@ app.post('/api/auth/register', async (req, res) => {
 // Login endpoint
 app.post('/api/auth/login', async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const { email, loginId, password } = req.body;
+    const credential = email || loginId; // Accept either email or loginId
 
-    if (!email || !password) {
+    if (!credential || !password) {
       return res.status(400).json({
         success: false,
         error: 'Missing credentials',
-        message: 'Email and password are required'
+        message: 'Email/Login ID and password are required'
       });
     }
 
-    const user = users.find(u => u.email.toLowerCase() === email.toLowerCase());
+    // Find user by email or loginId
+    const user = users.find(u => 
+      u.email.toLowerCase() === credential.toLowerCase() || 
+      (u.loginId && u.loginId.toLowerCase() === credential.toLowerCase())
+    );
+    
     if (!user) {
       return res.status(401).json({
         success: false,
         error: 'Invalid credentials',
-        message: 'Invalid email or password'
+        message: 'Invalid email/login ID or password'
       });
     }
 
@@ -407,6 +421,7 @@ app.post('/api/auth/login', async (req, res) => {
         user: {
           id: user.id,
           email: user.email,
+          loginId: user.loginId,
           firstName: user.firstName,
           lastName: user.lastName,
           role: user.role,

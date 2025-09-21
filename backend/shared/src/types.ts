@@ -10,7 +10,34 @@ export interface User {
   isActive: boolean;
 }
 
+// Enums for use in schemas and runtime
+export enum UserRoleEnum {
+  MANUFACTURING_MANAGER = 'manufacturing_manager',
+  SHOP_FLOOR_OPERATOR = 'shop_floor_operator', 
+  INVENTORY_MANAGER = 'inventory_manager',
+  ADMIN = 'admin'
+}
+
+export enum ManufacturingOrderStateEnum {
+  DRAFT = 'draft',
+  CONFIRMED = 'confirmed', 
+  IN_PROGRESS = 'in_progress',
+  DONE = 'done',
+  CANCELLED = 'cancelled'
+}
+
+export enum WorkOrderStateEnum {
+  PENDING = 'pending',
+  READY = 'ready',
+  IN_PROGRESS = 'in_progress',
+  DONE = 'done',
+  CANCELLED = 'cancelled'
+}
+
+// Type aliases for interfaces
 export type UserRole = 'manufacturing_manager' | 'shop_floor_operator' | 'inventory_manager' | 'admin';
+export type ManufacturingOrderState = 'draft' | 'confirmed' | 'in_progress' | 'done' | 'cancelled';
+export type WorkOrderState = 'pending' | 'ready' | 'in_progress' | 'done' | 'cancelled';
 
 // Manufacturing Order Types
 export interface ManufacturingOrder {
@@ -24,8 +51,6 @@ export interface ManufacturingOrder {
   createdAt: Date;
   updatedAt: Date;
 }
-
-export type ManufacturingOrderState = 'draft' | 'confirmed' | 'in_progress' | 'done' | 'cancelled';
 
 export interface CreateManufacturingOrderRequest {
   productId: string;
@@ -364,9 +389,6 @@ export interface WorkOrderFilters {
   planned_start_after?: Date;
   planned_start_before?: Date;
 }
-
-// Additional Types for Implementation
-export type WorkOrderState = 'draft' | 'ready' | 'in_progress' | 'paused' | 'done' | 'cancelled';
 
 export interface TimeEntry {
   id: string;

@@ -1,13 +1,9 @@
 import { Request, Response } from 'express';
 import ManufacturingService from '../services/ManufacturingService';
+import { JwtPayload } from '../../../shared/src/types';
 
 interface AuthRequest extends Request {
-    user?: {
-        id: string;
-        email: string;
-        role: string;
-        permissions?: string[];
-    };
+    user?: JwtPayload;
 }
 
 export class ManufacturingController {
@@ -18,9 +14,9 @@ export class ManufacturingController {
     }
 
     // Manufacturing Orders
-    async createOrder(req: AuthRequest, res: Response) {
+    async createOrder(req: AuthRequest, res: Response): Promise<void> {
         try {
-            const userId = req.user?.id || 'anonymous';
+            const userId = req.user?.user_id || 'anonymous';
             const result = await this.manufacturingService.createManufacturingOrder(req.body, userId);
             
             if (result.success) {
@@ -34,7 +30,7 @@ export class ManufacturingController {
         }
     }
 
-    async getOrders(req: AuthRequest, res: Response) {
+    async getOrders(req: AuthRequest, res: Response): Promise<void> {
         try {
             const filters = {
                 status: req.query.status as string,
@@ -55,10 +51,10 @@ export class ManufacturingController {
         }
     }
 
-    async updateOrder(req: AuthRequest, res: Response) {
+    async updateOrder(req: AuthRequest, res: Response): Promise<void> {
         try {
             const { id } = req.params;
-            const userId = req.user?.id || 'anonymous';
+            const userId = req.user?.user_id || 'anonymous';
             
             const result = await this.manufacturingService.updateManufacturingOrder(id, req.body, userId);
             
@@ -73,7 +69,7 @@ export class ManufacturingController {
         }
     }
 
-    async deleteOrder(req: AuthRequest, res: Response) {
+    async deleteOrder(req: AuthRequest, res: Response): Promise<void> {
         try {
             const { id } = req.params;
             const result = await this.manufacturingService.deleteManufacturingOrder(id);
@@ -89,7 +85,7 @@ export class ManufacturingController {
         }
     }
 
-    async getAnalytics(req: AuthRequest, res: Response) {
+    async getAnalytics(req: AuthRequest, res: Response): Promise<void> {
         try {
             const dateRange = {
                 startDate: req.query.startDate as string,
@@ -112,7 +108,7 @@ export class ManufacturingController {
     // Work Orders
     async createWorkOrder(req: AuthRequest, res: Response) {
         try {
-            const userId = req.user?.id || 'anonymous';
+            const userId = req.user?.user_id || 'anonymous';
             const result = await this.manufacturingService.createWorkOrder(req.body, userId);
             
             if (result.success) {
@@ -146,7 +142,7 @@ export class ManufacturingController {
         try {
             const { id } = req.params;
             const { status, timeLog } = req.body;
-            const userId = req.user?.id || 'anonymous';
+            const userId = req.user?.user_id || 'anonymous';
 
             const result = await this.manufacturingService.updateWorkOrderStatus(id, status, userId, timeLog);
             
@@ -180,7 +176,7 @@ export class ManufacturingController {
     // BOM Management
     async createBOM(req: AuthRequest, res: Response) {
         try {
-            const userId = req.user?.id || 'anonymous';
+            const userId = req.user?.user_id || 'anonymous';
             const result = await this.manufacturingService.createBOM(req.body, userId);
             
             if (result.success) {
@@ -213,7 +209,7 @@ export class ManufacturingController {
     async updateBOM(req: AuthRequest, res: Response) {
         try {
             const { id } = req.params;
-            const userId = req.user?.id || 'anonymous';
+            const userId = req.user?.user_id || 'anonymous';
             
             const result = await this.manufacturingService.updateBOM(id, req.body, userId);
             
@@ -231,7 +227,7 @@ export class ManufacturingController {
     // Quality Control
     async createQualityInspection(req: AuthRequest, res: Response) {
         try {
-            const userId = req.user?.id || 'anonymous';
+            const userId = req.user?.user_id || 'anonymous';
             const result = await this.manufacturingService.createQualityInspection(req.body, userId);
             
             if (result.success) {
@@ -249,7 +245,7 @@ export class ManufacturingController {
         try {
             const { id } = req.params;
             const { result, notes } = req.body;
-            const userId = req.user?.id || 'anonymous';
+            const userId = req.user?.user_id || 'anonymous';
 
             const updateResult = await this.manufacturingService.updateQualityInspection(id, result, notes, userId);
             

@@ -1,5 +1,47 @@
 import { create } from 'zustand';
 
+// API Configuration
+const API_BASE_URL = 'http://localhost:3010/api';
+const USE_DUMMY_DATA = false; // Set to false to use real API
+
+// Import auth store for token access
+let getAuthToken: () => string | null;
+
+// API Helper function with token management
+const apiCall = async (endpoint: string, options: RequestInit = {}, requiresAuth = true) => {
+  try {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      ...options.headers as Record<string, string>,
+    };
+
+    // Add auth token if required
+    if (requiresAuth) {
+      // Get token from auth store dynamically
+      const token = getAuthToken?.();
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+    }
+
+    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+      headers,
+      ...options,
+    });
+
+    const data = await response.json();
+    
+    if (!response.ok) {
+      return { success: false, error: data.message || data.error || 'An error occurred' };
+    }
+    
+    return { success: true, data };
+  } catch (error) {
+    console.error('API Error:', error);
+    return { success: false, error: 'Network error. Please check if the server is running.' };
+  }
+};
+
 export interface Product {
   id: string;
   productCode: string;
@@ -85,8 +127,18 @@ interface ManufacturingState {
   manufacturingOrders: ManufacturingOrder[];
   workOrders: WorkOrder[];
   stockTransactions: StockTransaction[];
+  isLoading: boolean;
+  error: string | null;
   
-  // Actions
+  // API Actions
+  fetchDashboardData: () => Promise<void>;
+  fetchManufacturingOrders: () => Promise<void>;
+  createManufacturingOrder: (order: Omit<ManufacturingOrder, 'id' | 'moNumber' | 'createdDate' | 'updatedDate'>) => Promise<void>;
+  updateManufacturingOrderStatus: (id: string, status: string) => Promise<void>;
+  fetchWorkOrders: () => Promise<void>;
+  fetchBOMs: () => Promise<void>;
+  
+  // Legacy Actions (for compatibility)
   addManufacturingOrder: (order: Omit<ManufacturingOrder, 'id' | 'moNumber' | 'createdDate' | 'updatedDate'>) => void;
   updateManufacturingOrder: (id: string, updates: Partial<ManufacturingOrder>) => void;
   deleteManufacturingOrder: (id: string) => void;
@@ -283,7 +335,171 @@ export const useManufacturingStore = create<ManufacturingState>((set, get) => ({
   manufacturingOrders: mockManufacturingOrders,
   workOrders: mockWorkOrders,
   stockTransactions: mockStockTransactions,
+  isLoading: false,
+  error: null,
 
+  // API Methods
+  fetchDashboardData: async () => {
+    set({ isLoading: true, error: null });
+    
+    // DUMMY DATA MODE - for testing frontend flows
+    if (USE_DUMMY_DATA) {
+      // Simulate API delay
+      await new Promise(resolve => setTimeout(resolve, 300));
+      
+      console.log('🎭 USING DUMMY DASHBOARD DATA');
+      set({ isLoading: false });
+      return;
+    }
+    
+    // REAL API MODE
+    try {
+      const result = await apiCall('/dashboard');
+      if (result.success) {
+        // Update dashboard data
+        console.log('Dashboard data:', result.data);
+        set({ isLoading: false });
+      } else {
+        set({ error: result.error, isLoading: false });
+      }
+    } catch (error) {
+      set({ error: 'Failed to fetch dashboard data', isLoading: false });
+    }
+  },
+
+  fetchManufacturingOrders: async () => {
+    set({ isLoading: true, error: null });
+    
+    // DUMMY DATA MODE - for testing frontend flows
+    if (USE_DUMMY_DATA) {
+      // Simulate API delay
+      await new Promise(resolve => setTimeout(resolve, 500));
+      
+      console.log('🎭 USING DUMMY MANUFACTURING ORDERS DATA');
+      set({ 
+        manufacturingOrders: mockManufacturingOrders, 
+        isLoading: false 
+      });
+      return;
+    }
+    
+    // REAL API MODE
+    try {
+      const result = await apiCall('/manufacturing/orders');
+      if (result.success && result.data) {
+        // Transform backend data to frontend format
+        const orders = result.data.map((order: any) => ({
+          id: order.id,
+          moNumber: order.orderNumber || `MO-${order.id.slice(-6)}`,
+          finishedProductId: order.productId,
+          finishedProductName: order.productName || 'Unknown Product',
+          quantity: order.quantityToProduce,
+          unit: 'pcs',
+          scheduleDate: order.dueDate || order.createdAt,
+          assignee: order.assignedTo || 'Unassigned',
+          status: order.state || 'draft',
+          priority: order.priority || 'medium',
+          componentStatus: order.componentAvailability || 'available',
+          createdDate: order.createdAt,
+          updatedDate: order.updatedAt
+        }));
+        set({ manufacturingOrders: orders, isLoading: false });
+      } else {
+        set({ error: result.error, isLoading: false });
+      }
+    } catch (error) {
+      set({ error: 'Failed to fetch manufacturing orders', isLoading: false });
+    }
+  },
+
+  createManufacturingOrder: async (orderData) => {
+    set({ isLoading: true, error: null });
+    try {
+      const result = await apiCall('/manufacturing/orders', {
+        method: 'POST',
+        body: JSON.stringify({
+          productId: orderData.finishedProductId,
+          quantityToProduce: orderData.quantity,
+          priority: orderData.priority,
+          dueDate: orderData.scheduleDate
+        })
+      });
+      
+      if (result.success) {
+        // Refresh orders list
+        get().fetchManufacturingOrders();
+      } else {
+        set({ error: result.error, isLoading: false });
+      }
+    } catch (error) {
+      set({ error: 'Failed to create manufacturing order', isLoading: false });
+    }
+  },
+
+  updateManufacturingOrderStatus: async (id, status) => {
+    set({ isLoading: true, error: null });
+    try {
+      const result = await apiCall(`/manufacturing/orders/${id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status })
+      });
+      
+      if (result.success) {
+        // Refresh orders list
+        get().fetchManufacturingOrders();
+      } else {
+        set({ error: result.error, isLoading: false });
+      }
+    } catch (error) {
+      set({ error: 'Failed to update order status', isLoading: false });
+    }
+  },
+
+  fetchWorkOrders: async () => {
+    set({ isLoading: true, error: null });
+    try {
+      const result = await apiCall('/work-orders/my-tasks');
+      if (result.success && result.data) {
+        // Transform work orders data
+        const workOrders = result.data.map((wo: any) => ({
+          id: wo.id,
+          woNumber: wo.workOrderNumber || `WO-${wo.id.slice(-6)}`,
+          manufacturingOrderId: wo.manufacturingOrderId,
+          operationName: wo.operationName || 'Assembly',
+          workCenterId: wo.workCenterId,
+          workCenterName: wo.workCenter?.name || 'Work Center',
+          plannedDurationMinutes: wo.estimatedDuration || 60,
+          actualDurationMinutes: wo.actualDuration,
+          status: wo.state || 'pending',
+          assignedTo: wo.assignedOperator || 'Unassigned',
+          startTime: wo.startTime,
+          endTime: wo.endTime
+        }));
+        set({ workOrders, isLoading: false });
+      } else {
+        set({ error: result.error, isLoading: false });
+      }
+    } catch (error) {
+      set({ error: 'Failed to fetch work orders', isLoading: false });
+    }
+  },
+
+  fetchBOMs: async () => {
+    set({ isLoading: true, error: null });
+    try {
+      const result = await apiCall('/manufacturing/bom');
+      if (result.success && result.data) {
+        // Transform BOM data
+        set({ boms: result.data, isLoading: false });
+      } else {
+        set({ error: result.error, isLoading: false });
+      }
+    } catch (error) {
+      set({ error: 'Failed to fetch BOMs', isLoading: false });
+    }
+  },
+
+  // Legacy Actions (for compatibility)
   addManufacturingOrder: (orderData) => {
     const newOrder: ManufacturingOrder = {
       ...orderData,
@@ -380,3 +596,11 @@ export const useManufacturingStore = create<ManufacturingState>((set, get) => ({
     }));
   }
 }));
+
+// Set up auth token getter after authStore is available
+if (typeof window !== 'undefined') {
+  // Dynamically import to avoid circular dependency
+  import('./authStore').then(({ useAuthStore }) => {
+    getAuthToken = () => useAuthStore.getState().token;
+  });
+}
