@@ -20,6 +20,15 @@ This comprehensive manufacturing management system addresses the critical challe
 - **Poor Integration**: Seamless communication between all manufacturing components
 - **Error-Prone Paperwork**: Automated BOMs, stock ledgers, and reporting
 
+### Roles
+N Sri Krishna - Backend
+B Siddeswar - Bridging 
+R Sandeep - Frontend
+K Varshith - Frontend
+
+### Video Link
+https://drive.google.com/file/d/1p5LaqO1OJ0dyDoeHKU3tRf43CICGD1cz/view?usp=drivesdk
+ 
 ## 🏗️ ARCHITECTURE OVERVIEW
 
 ### Microservices Architecture
