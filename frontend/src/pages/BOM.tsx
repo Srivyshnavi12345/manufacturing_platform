@@ -75,12 +75,11 @@ const BOM: React.FC = () => {
   const [formData, setFormData] = useState<BOMForm>(initialBOMForm);
   const [error, setError] = useState<string | null>(null);
 
-  // Load BOMs and products when component mounts
   useEffect(() => {
     console.log('🔧 Loading BOMs and products...');
     fetchBOMs();
     fetchProducts();
-  }, []); // Empty dependency array to run only once on mount
+  }, []);
 
   const getProductName = (productId: string) => {
     return products.find(p => p.id === productId)?.productName || 'Unknown Product';
@@ -160,8 +159,12 @@ const BOM: React.FC = () => {
         return;
       }
 
+      if (formData.lines.some(line => line.quantity < 0 || !Number.isInteger(line.quantity))) {
+        setError('Quantities must be non-negative integers');
+        return;
+      }
+
       if (activeDialog && activeDialog !== "new") {
-        // Update existing BOM
         const updateData = {
           productId: formData.productId,
           lines: formData.lines.map(line => ({
@@ -174,7 +177,6 @@ const BOM: React.FC = () => {
         await updateBOM(activeDialog, updateData);
         toast.success('BOM updated successfully');
       } else {
-        // Create new BOM
         const createData = {
           productId: formData.productId,
           lines: formData.lines.map(line => ({
@@ -277,10 +279,13 @@ const BOM: React.FC = () => {
                       <Label>Quantity</Label>
                       <Input
                         type="number"
-                        min="0.01"
-                        step="0.01"
+                        min="0"
+                        step="1"
                         value={line.quantity}
-                        onChange={(e) => handleLineChange(index, 'quantity', parseFloat(e.target.value))}
+                        onChange={(e) => {
+                          const value = Math.max(0, parseInt(e.target.value || "0", 10));
+                          handleLineChange(index, "quantity", value);
+                        }}
                       />
                     </div>
 
@@ -441,10 +446,13 @@ const BOM: React.FC = () => {
                               <Label>Quantity</Label>
                               <Input
                                 type="number"
-                                min="0.01"
-                                step="0.01"
+                                min="0"
+                                step="1"
                                 value={line.quantity}
-                                onChange={(e) => handleLineChange(index, 'quantity', parseFloat(e.target.value))}
+                                onChange={(e) => {
+                                  const value = Math.max(0, parseInt(e.target.value || "0", 10));
+                                  handleLineChange(index, "quantity", value);
+                                }}
                               />
                             </div>
 
@@ -553,16 +561,8 @@ const BOM: React.FC = () => {
 
       {boms.length === 0 && (
         <Card>
-          <CardContent className="text-center py-12">
-            <List className="w-16 h-16 text-muted-foreground mx-auto mb-4" />
-            <h3 className="text-lg font-medium text-foreground mb-2">No BOMs Found</h3>
-            <p className="text-muted-foreground mb-4">
-              Start by creating your first Bill of Materials to define product components.
-            </p>
-            <Button onClick={handleAddBOM}>
-              <Plus className="w-4 h-4 mr-2" />
-              Create First BOM
-            </Button>
+          <CardContent className="text-center py-12 text-muted-foreground">
+            <p>No BOMs found. Create your first one to get started.</p>
           </CardContent>
         </Card>
       )}
