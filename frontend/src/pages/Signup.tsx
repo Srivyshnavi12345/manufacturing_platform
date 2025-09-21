@@ -1,13 +1,14 @@
-import React, { useState } from 'react';
-import { Link, Navigate } from 'react-router-dom';
-import { useAuthStore } from '@/store/authStore';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Loader2 } from 'lucide-react';
+import { useAuthStore } from '@/store/authStore';
+import { Loader2, UserPlus } from 'lucide-react';
+import React, { useState } from 'react';
+import { Navigate } from 'react-router-dom';
+import { toast } from 'sonner';
 
 const Signup: React.FC = () => {
   const { signup, isAuthenticated, user } = useAuthStore();
@@ -22,18 +23,20 @@ const Signup: React.FC = () => {
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  // Check if user is authenticated but not a business owner
-  if (isAuthenticated && user?.userType !== 'business_owner') {
-    return <Navigate to="/dashboard" replace />;
-  }
-
-  // Check if user is not authenticated
+  // Only business owners can access the signup page to add new users
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
   }
 
+  // If authenticated but not a business owner, redirect to dashboard
+  if (user?.userType !== 'business_owner') {
+    return <Navigate to="/app/dashboard" replace />;
+  }
+
   const handleInputChange = (field: string, value: string) => {
     setFormData(prev => ({ ...prev, [field]: value }));
+    // Clear any previous error when user makes changes
+    setError('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -41,13 +44,28 @@ const Signup: React.FC = () => {
     setError('');
     setIsLoading(true);
 
-    const result = await signup(formData);
-    
-    if (!result.success) {
-      setError(result.error || 'Signup failed');
+    try {
+      const result = await signup(formData);
+      
+      if (result.success) {
+        toast.success('User account created successfully');
+        // Reset form
+        setFormData({
+          loginId: '',
+          email: '',
+          password: '',
+          confirmPassword: '',
+          fullName: '',
+          userType: ''
+        });
+      } else {
+        setError(result.error || 'Failed to create user account');
+      }
+    } catch (err) {
+      setError('An unexpected error occurred');
+    } finally {
+      setIsLoading(false);
     }
-    
-    setIsLoading(false);
   };
 
   const userTypeOptions = [
@@ -59,40 +77,44 @@ const Signup: React.FC = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-background via-background to-muted flex items-center justify-center p-4">
-      <div className="w-full max-w-md">
-        {/* Logo and Title */}
-        <div className="text-center mb-8">
-          <div className="w-16 h-16 bg-gradient-to-br from-primary to-primary-hover rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg">
-            <span className="text-primary-foreground font-bold text-2xl">M</span>
-          </div>
-          <h1 className="text-3xl font-bold text-foreground mb-2">Join Manufacturing Hub</h1>
-          <p className="text-muted-foreground">Create your manufacturing account</p>
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-bold text-foreground">Add New User</h1>
+          <p className="text-muted-foreground mt-1">Create a new user account for your manufacturing system</p>
         </div>
+      </div>
 
-        <Card className="shadow-xl border-0 bg-card/80 backdrop-blur-sm">
-          <CardHeader className="text-center">
-            <CardTitle className="text-2xl">Create Account</CardTitle>
-            <CardDescription>Fill in your details to get started</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleSubmit} className="space-y-4">
-              {error && (
-                <Alert variant="destructive">
-                  <AlertDescription>{error}</AlertDescription>
-                </Alert>
-              )}
+      <Card>
+        <CardHeader>
+          <div className="flex items-center gap-4">
+            <div className="p-2 rounded-lg bg-primary/10">
+              <UserPlus className="w-8 h-8 text-primary" />
+            </div>
+            <div>
+              <CardTitle>User Details</CardTitle>
+              <CardDescription>Fill in the details to create a new user account</CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleSubmit} className="space-y-6">
+            {error && (
+              <Alert variant="destructive">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
 
+            <div className="grid grid-cols-2 gap-6">
               <div className="space-y-2">
                 <Label htmlFor="fullName">Full Name</Label>
                 <Input
                   id="fullName"
                   type="text"
-                  placeholder="Enter your full name"
+                  placeholder="Enter full name"
                   value={formData.fullName}
                   onChange={(e) => handleInputChange('fullName', e.target.value)}
                   required
-                  className="h-11"
                 />
               </div>
 
@@ -105,7 +127,6 @@ const Signup: React.FC = () => {
                   value={formData.loginId}
                   onChange={(e) => handleInputChange('loginId', e.target.value)}
                   required
-                  className="h-11"
                 />
               </div>
 
@@ -114,19 +135,22 @@ const Signup: React.FC = () => {
                 <Input
                   id="email"
                   type="email"
-                  placeholder="Enter your email"
+                  placeholder="Enter work email"
                   value={formData.email}
                   onChange={(e) => handleInputChange('email', e.target.value)}
                   required
-                  className="h-11"
                 />
               </div>
 
               <div className="space-y-2">
-                {/* <Label htmlFor="userType">Role</Label> */}
-                <Select onValueChange={(value) => handleInputChange('userType', value)}>
-                  <SelectTrigger className="h-11">
-                    <SelectValue placeholder="Select your role" />
+                <Label htmlFor="userType">Role</Label>
+                <Select 
+                  value={formData.userType} 
+                  onValueChange={(value) => handleInputChange('userType', value)}
+                  required
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select user role" />
                   </SelectTrigger>
                   <SelectContent>
                     {userTypeOptions.map((option) => (
@@ -147,7 +171,6 @@ const Signup: React.FC = () => {
                   value={formData.password}
                   onChange={(e) => handleInputChange('password', e.target.value)}
                   required
-                  className="h-11"
                 />
               </div>
 
@@ -156,44 +179,52 @@ const Signup: React.FC = () => {
                 <Input
                   id="confirmPassword"
                   type="password"
-                  placeholder="Re-enter your password"
+                  placeholder="Re-enter password"
                   value={formData.confirmPassword}
                   onChange={(e) => handleInputChange('confirmPassword', e.target.value)}
                   required
-                  className="h-11"
                 />
               </div>
+            </div>
 
+            <div className="flex justify-end gap-4">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setFormData({
+                    loginId: '',
+                    email: '',
+                    password: '',
+                    confirmPassword: '',
+                    fullName: '',
+                    userType: ''
+                  });
+                  setError('');
+                }}
+              >
+                Clear Form
+              </Button>
               <Button 
                 type="submit" 
-                className="w-full h-11 bg-gradient-to-r from-primary to-primary-hover hover:from-primary-hover hover:to-primary transition-all duration-200 shadow-lg"
                 disabled={isLoading}
               >
                 {isLoading ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Creating Account...
+                    Creating User...
                   </>
                 ) : (
-                  'Create Account'
+                  <>
+                    <UserPlus className="mr-2 h-4 w-4" />
+                    Create User
+                  </>
                 )}
               </Button>
-
-              {/* <div className="text-center pt-4 border-t border-border">
-                <p className="text-sm text-muted-foreground">
-                  Already have an account?{' '}
-                  <Link 
-                    to="/login" 
-                    className="text-primary hover:text-primary-hover font-medium transition-colors"
-                  >
-                    Sign In
-                  </Link>
-                </p>
-              </div> */}
-            </form>
-          </CardContent>
-        </Card>
-      </div>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
     </div>
   );
 };

@@ -1,16 +1,16 @@
+import { useAuthStore } from '@/store/authStore';
+import {
+  BarChart3,
+  FileText,
+  LayoutDashboard,
+  List,
+  Package,
+  Settings,
+  Warehouse,
+  Wrench
+} from 'lucide-react';
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { 
-  LayoutDashboard, 
-  Package, 
-  Wrench, 
-  List, 
-  Warehouse, 
-  BarChart3, 
-  Settings,
-  FileText
-} from 'lucide-react';
-import { useAuthStore } from '@/store/authStore';
 
 interface NavItem {
   name: string;
@@ -21,58 +21,58 @@ interface NavItem {
 
 const navigationItems: NavItem[] = [
   {
-    name: 'Add User',
-    href: '/signup',
-    icon: FileText,
-    roles: ['business_owner', 'manufacturing_manager', 'production_planner', 'operator', 'inventory_manager']
-  },
-  {
     name: 'Dashboard',
-    href: '/dashboard',
+    href: '/app/dashboard',
     icon: LayoutDashboard,
     roles: ['business_owner', 'manufacturing_manager', 'production_planner', 'operator', 'inventory_manager']
   },
   {
     name: 'Manufacturing Orders',
-    href: '/manufacturing-orders',
+    href: '/app/manufacturing-orders',
     icon: Package,
     roles: ['business_owner', 'manufacturing_manager', 'production_planner']
   },
   {
     name: 'Work Orders',
-    href: '/work-orders',
+    href: '/app/work-orders',
     icon: Wrench,
     roles: ['manufacturing_manager', 'production_planner', 'operator']
   },
   {
     name: 'Work Centers',
-    href: '/work-centers',
+    href: '/app/work-centers',
     icon: Settings,
     roles: ['business_owner', 'manufacturing_manager', 'production_planner']
   },
   {
     name: 'Bill of Materials',
-    href: '/bom',
+    href: '/app/bom',
     icon: List,
     roles: ['business_owner', 'manufacturing_manager', 'production_planner']
   },
   {
     name: 'Stock Ledger',
-    href: '/stock-ledger',
+    href: '/app/stock-ledger',
     icon: Warehouse,
     roles: ['business_owner', 'inventory_manager', 'manufacturing_manager']
   },
   {
     name: 'Reports',
-    href: '/reports',
+    href: '/app/reports',
     icon: BarChart3,
     roles: ['business_owner', 'manufacturing_manager']
   },
   {
     name: 'Profile',
-    href: '/profile',
+    href: '/app/profile',
     icon: FileText,
     roles: ['business_owner', 'manufacturing_manager', 'production_planner', 'operator', 'inventory_manager']
+  },
+  {
+    name: 'Add User',
+    href: '/app/signup',
+    icon: FileText,
+    roles: ['business_owner']
   }
 ];
 

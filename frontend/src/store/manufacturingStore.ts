@@ -94,6 +94,11 @@ interface ManufacturingState {
   addStockTransaction: (transaction: Omit<StockTransaction, 'id' | 'runningBalance'>) => void;
   updateWorkCenter: (id: string, updates: Partial<WorkCenter>) => void;
   createWorkCenter: (workCenter: Omit<WorkCenter, 'id'>) => Promise<void>;
+  
+  // BOM Actions
+  createBOM: (bom: { productId: string; lines: Omit<BOMLine, 'id'>[] }) => void;
+  updateBOM: (id: string, updates: { productId?: string; lines?: Omit<BOMLine, 'id'>[] }) => void;
+  deleteBOM: (id: string) => void;
 }
 
 // Mock data
@@ -107,6 +112,36 @@ const mockProducts: Product[] = [
     onHand: 5,
     minStockLevel: 2,
     canBeManufactured: true
+  },
+  {
+    id: '2',
+    productCode: 'CH001',
+    productName: 'Chair',
+    productType: 'finished',
+    unitCost: 100.00,
+    onHand: 8,
+    minStockLevel: 4,
+    canBeManufactured: true
+  },
+  {
+    id: '3',
+    productCode: 'WD001',
+    productName: 'Wood Panel',
+    productType: 'component',
+    unitCost: 20.00,
+    onHand: 50,
+    minStockLevel: 10,
+    canBeManufactured: false
+  },
+  {
+    id: '4',
+    productCode: 'SC001',
+    productName: 'Screws',
+    productType: 'component',
+    unitCost: 0.50,
+    onHand: 1000,
+    minStockLevel: 200,
+    canBeManufactured: false
   },
   {
     id: '2',
@@ -142,7 +177,7 @@ const mockProducts: Product[] = [
 
 const mockBOMs: BOM[] = [
   {
-    id: '1',
+    id: 'BOM-00001',
     productId: '1',
     productName: 'Dining Table',
     lines: [
@@ -151,12 +186,12 @@ const mockBOMs: BOM[] = [
     ]
   },
   {
-    id: '2',
+    id: 'BOM-00002',
     productId: '2',
-    productName: 'Drawer',
+    productName: 'Chair',
     lines: [
       { id: '3', productId: '3', quantity: 2, unit: 'pcs' },
-      { id: '4', productId: '4', quantity: 8, unit: 'pcs' }
+      { id: '4', productId: '4', quantity: 12, unit: 'pcs' }
     ]
   }
 ];
@@ -377,6 +412,58 @@ export const useManufacturingStore = create<ManufacturingState>((set, get) => ({
           id: Math.random().toString(36).slice(2, 11)
         }
       ]
+    }));
+  },
+
+  createBOM: (bomData) => {
+    const product = get().products.find(p => p.id === bomData.productId);
+    if (!product) return;
+
+    const newBOM: BOM = {
+      id: `BOM-${String(Date.now()).slice(-6)}`,
+      productId: bomData.productId,
+      productName: product.productName,
+      lines: bomData.lines.map(line => ({
+        ...line,
+        id: Math.random().toString(36).slice(2, 11)
+      }))
+    };
+
+    set(state => ({
+      boms: [...state.boms, newBOM]
+    }));
+  },
+
+  updateBOM: (id, updates) => {
+    set(state => ({
+      boms: state.boms.map(bom => {
+        if (bom.id !== id) return bom;
+
+        const updatedBOM = { ...bom };
+        
+        if (updates.productId) {
+          const product = state.products.find(p => p.id === updates.productId);
+          if (product) {
+            updatedBOM.productId = updates.productId;
+            updatedBOM.productName = product.productName;
+          }
+        }
+
+        if (updates.lines) {
+          updatedBOM.lines = updates.lines.map(line => ({
+            ...line,
+            id: Math.random().toString(36).slice(2, 11)
+          }));
+        }
+
+        return updatedBOM;
+      })
+    }));
+  },
+
+  deleteBOM: (id) => {
+    set(state => ({
+      boms: state.boms.filter(bom => bom.id !== id)
     }));
   }
 }));

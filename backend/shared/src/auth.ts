@@ -1,7 +1,7 @@
-import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
-import { UserRole, JwtPayload } from './types';
+import jwt from 'jsonwebtoken';
 import { manufacturingLogger } from './logger';
+import { JwtPayload, UserRole } from './types';
 
 // JWT configuration
 const JWT_SECRET = process.env.JWT_SECRET || 'manufacturing-hackathon-jwt-secret-2025';
@@ -11,7 +11,7 @@ const JWT_REFRESH_EXPIRY = process.env.JWT_REFRESH_EXPIRY || '7d';
 
 // User permissions mapping
 const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
-  [UserRole.MANUFACTURING_MANAGER]: [
+  manufacturing_manager: [
     'create_mo',
     'view_all_orders', 
     'modify_priorities',
@@ -20,14 +20,14 @@ const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
     'assign_operators',
     'manage_work_centers'
   ],
-  [UserRole.SHOP_FLOOR_OPERATOR]: [
+  shop_floor_operator: [
     'view_assigned_wo',
     'update_wo_status',
     'record_time',
     'report_issues',
     'view_materials'
   ],
-  [UserRole.INVENTORY_MANAGER]: [
+  inventory_manager: [
     'view_stock',
     'create_stock_moves',
     'manage_locations',
@@ -35,7 +35,7 @@ const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
     'stock_adjustments',
     'view_inventory_reports'
   ],
-  [UserRole.ADMIN]: [
+  admin: [
     'all_permissions',
     'user_management',
     'system_configuration',
@@ -141,11 +141,11 @@ export class AuthenticationService {
 
   // Resource access validation
   static canAccessManufacturingOrder(userRole: UserRole, userId: string, createdBy?: string): boolean {
-    if (userRole === UserRole.ADMIN || userRole === UserRole.MANUFACTURING_MANAGER) {
+    if (userRole === 'admin' || userRole === 'manufacturing_manager') {
       return true;
     }
 
-    if (userRole === UserRole.SHOP_FLOOR_OPERATOR && createdBy === userId) {
+    if (userRole === 'shop_floor_operator' && createdBy === userId) {
       return true;
     }
 
@@ -153,11 +153,11 @@ export class AuthenticationService {
   }
 
   static canAccessWorkOrder(userRole: UserRole, userId: string, assignedOperatorId?: string): boolean {
-    if (userRole === UserRole.ADMIN || userRole === UserRole.MANUFACTURING_MANAGER) {
+    if (userRole === 'admin' || userRole === 'manufacturing_manager') {
       return true;
     }
 
-    if (userRole === UserRole.SHOP_FLOOR_OPERATOR && assignedOperatorId === userId) {
+    if (userRole === 'shop_floor_operator' && assignedOperatorId === userId) {
       return true;
     }
 
@@ -166,9 +166,9 @@ export class AuthenticationService {
 
   static canAccessInventory(userRole: UserRole): boolean {
     return [
-      UserRole.ADMIN,
-      UserRole.MANUFACTURING_MANAGER,
-      UserRole.INVENTORY_MANAGER
+      'admin',
+      'manufacturing_manager',
+      'inventory_manager'
     ].includes(userRole);
   }
 
@@ -228,6 +228,4 @@ export function createResourceAccessMiddleware() {
   };
 }
 
-// Export singleton
-export { AuthenticationService };
 export default AuthenticationService;

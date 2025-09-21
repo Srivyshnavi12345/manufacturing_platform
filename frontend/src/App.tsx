@@ -1,38 +1,36 @@
-import { Toaster } from "@/components/ui/toaster";
-import { Toaster as Sonner } from "@/components/ui/sonner";
-import { TooltipProvider } from "@/components/ui/tooltip";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { Layout } from "@/components/Layout";
+import { Toaster as Sonner } from "@/components/ui/sonner";
+import { Toaster } from "@/components/ui/toaster";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { useAuthStore } from "@/store/authStore";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { useLocation } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 
 // Authentication Pages
+import ForgotPassword from "./pages/ForgotPassword";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
-import ForgotPassword from "./pages/ForgotPassword";
 
 // Protected App Pages (Manufacturing System)
+import BOM from "./pages/BOM";
 import Dashboard from "./pages/Dashboard";
 import ManufacturingOrders from "./pages/ManufacturingOrders";
-import WorkOrders from "./pages/WorkOrders";
-import WorkCenters from "./pages/WorkCenters";
-import BOM from "./pages/BOM";
-import StockLedger from "./pages/StockLedger";
-import Reports from "./pages/Reports";
 import Profile from "./pages/Profile";
+import Reports from "./pages/Reports";
+import StockLedger from "./pages/StockLedger";
+import WorkCenters from "./pages/WorkCenters";
+import WorkOrders from "./pages/WorkOrders";
 
 // Marketing/Landing Pages
 import LandingPage from "./pages/LandingPage"; // Create this
-import Features from "./pages/Features"; // Create this
-import About from "./pages/About"; // Already exists
-import Contact from "./pages/Contact"; // Already exists
 
 // Error Pages
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
+
+import RoleBasedRoute from '@/components/RoleBasedRoute';
 
 // Protected Route Component for App Pages
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
@@ -42,8 +40,22 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
 
 // Public Route Component (redirects authenticated users to dashboard)
 const PublicRoute = ({ children }: { children: React.ReactNode }) => {
-  const { isAuthenticated } = useAuthStore();
-  return !isAuthenticated ? <>{children}</> : <Navigate to="/dashboard" replace />;
+  const { isAuthenticated, user } = useAuthStore();
+  
+  // If not authenticated, show the requested public route
+  if (!isAuthenticated) return <>{children}</>;
+
+  // If authenticated, redirect to role-specific page
+  switch (user?.userType) {
+    case 'operator':
+      return <Navigate to="/app/work-orders" replace />;
+    case 'inventory_manager':
+      return <Navigate to="/app/stock-ledger" replace />;
+    case 'quality_controller':
+      return <Navigate to="/app/quality-checks" replace />;
+    default:
+      return <Navigate to="/app/dashboard" replace />;
+  }
 };
 
 const ScrollToTop = () => {
@@ -56,65 +68,98 @@ const ScrollToTop = () => {
   return null;
 };
 
-const App = () => (
-  
-  <QueryClientProvider client={queryClient}>
-    <TooltipProvider>
-      <Toaster />
-      <Sonner />
-      <BrowserRouter>
-       <ScrollToTop />
-        <Routes>
-          {/* Marketing/Landing Pages (Public) */}
-          
-          <Route path="/" element={<LandingPage />} />
-          <Route path="/features" element={<Features />} />
-          <Route path="/about" element={<About />} />
-          <Route path="/contact" element={<Contact />} />
-          
-          {/* Authentication Routes (Public - redirect if already logged in) */}
-          <Route path="/login" element={
-            <PublicRoute>
-              <Login />
-            </PublicRoute>
-          } />
-          <Route path="/signup" element={
-            <PublicRoute>
-              <Signup />
-            </PublicRoute>
-          } />
-          <Route path="/forgot-password" element={
-            <PublicRoute>
-              <ForgotPassword />
-            </PublicRoute>
-          } />
-          
-          {/* Protected App Routes (Manufacturing System) */}
-          <Route path="/app" element={
-            <ProtectedRoute>
-              <Layout />
-            </ProtectedRoute>
-          }>
-            <Route index element={<Navigate to="/app/dashboard" replace />} />
-            <Route path="dashboard" element={<Dashboard />} />
-            <Route path="manufacturing-orders" element={<ManufacturingOrders />} />
-            <Route path="work-orders" element={<WorkOrders />} />
-            <Route path="work-centers" element={<WorkCenters />} />
-            <Route path="bom" element={<BOM />} />
-            <Route path="stock-ledger" element={<StockLedger />} />
-            <Route path="reports" element={<Reports />} />
-            <Route path="profile" element={<Profile />} />
-          </Route>
-          
-          {/* Legacy redirect for backward compatibility */}
-          <Route path="/dashboard" element={<Navigate to="/app/dashboard" replace />} />
-          
-          {/* Catch-all route */}
-          <Route path="*" element={<NotFound />} />
-        </Routes>
-      </BrowserRouter>
-    </TooltipProvider>
-  </QueryClientProvider>
-);
+const App = () => {
+  useEffect(() => {
+    const initSession = async () => {
+      const { refreshSession } = useAuthStore.getState();
+      await refreshSession();
+    };
+    initSession();
+  }, []);
+
+  return (
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider>
+        <Toaster />
+        <Sonner />
+        <BrowserRouter>
+          <ScrollToTop />
+          <Routes>
+            <Route
+              path="/app"
+              element={
+                <ProtectedRoute>
+                  <Layout />
+                </ProtectedRoute>
+              }
+            >
+              <Route index element={<Navigate to="/app/dashboard" replace />} />
+              
+              {/* Dashboard - accessible by all but with different views */}
+              <Route path="dashboard" element={<Dashboard />} />
+              
+              {/* Manufacturing Orders - restricted by role */}
+              <Route path="manufacturing-orders" element={
+                <RoleBasedRoute allowedRoles={['business_owner', 'manufacturing_manager', 'production_planner']}>
+                  <ManufacturingOrders key="manufacturing-orders" />
+                </RoleBasedRoute>
+              } />
+              
+              {/* Work Orders - operators and managers */}
+              <Route path="work-orders" element={
+                <RoleBasedRoute allowedRoles={['business_owner', 'manufacturing_manager', 'operator']}>
+                  <WorkOrders />
+                </RoleBasedRoute>
+              } />
+              
+              {/* Work Centers - managers only */}
+              <Route path="work-centers" element={
+                <RoleBasedRoute allowedRoles={['business_owner', 'manufacturing_manager']}>
+                  <WorkCenters />
+                </RoleBasedRoute>
+              } />
+              
+              {/* BOM - managers and planners */}
+              <Route path="bom" element={
+                <RoleBasedRoute allowedRoles={['business_owner', 'manufacturing_manager', 'production_planner']}>
+                  <BOM key="bom" />
+                </RoleBasedRoute>
+              } />
+              
+              {/* Stock Ledger - inventory managers */}
+              <Route path="stock-ledger" element={
+                <RoleBasedRoute allowedRoles={['business_owner', 'inventory_manager']}>
+                  <StockLedger />
+                </RoleBasedRoute>
+              } />
+              
+              {/* Reports - accessible by managers and business owners */}
+              <Route path="reports" element={
+                <RoleBasedRoute allowedRoles={['business_owner', 'manufacturing_manager']}>
+                  <Reports />
+                </RoleBasedRoute>
+              } />
+              
+              {/* Profile - accessible by all authenticated users */}
+              <Route path="profile" element={<Profile />} />
+              
+              {/* Signup - restricted to business owners */}
+              <Route path="signup" element={
+                <RoleBasedRoute allowedRoles={['business_owner']}>
+                  <Signup />
+                </RoleBasedRoute>
+              } />
+            </Route>
+
+            <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
+            <Route path="/forgot-password" element={<PublicRoute><ForgotPassword /></PublicRoute>} />
+            <Route path="/" element={<LandingPage />} />
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </BrowserRouter>
+      </TooltipProvider>
+    </QueryClientProvider>
+  );
+};
 
 export default App;

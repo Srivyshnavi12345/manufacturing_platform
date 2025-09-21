@@ -1,22 +1,22 @@
-import React, { useState } from 'react';
-import { Link, Navigate } from 'react-router-dom';
-import { useAuthStore } from '@/store/authStore';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Alert, AlertDescription } from '@/components/ui/alert';
+import { useAuthStore } from '@/store/authStore';
 import { Loader2 } from 'lucide-react';
+import React, { useState } from 'react';
+import { Link, Navigate } from 'react-router-dom';
 
 const Login: React.FC = () => {
-  const { login, isAuthenticated } = useAuthStore();
+  const {user,login, isAuthenticated } = useAuthStore();
   const [loginId, setLoginId] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  if (isAuthenticated) {
-    return <Navigate to="/dashboard" replace />;
+  if (isAuthenticated && user) {
+    return <Navigate to="/app/dashboard" replace />;
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
